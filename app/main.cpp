@@ -1,4 +1,5 @@
 #include "calculator.h"
+#include "statefile.h"
 #include "theme.h"
 
 #include <QGuiApplication>
@@ -19,6 +20,9 @@ int main(int argc, char *argv[])
     QQuickStyle::setStyle("Material");
 
     Calculator calculator;
+    // Restores the last run's modes, ans, variables and history before the window shows them, and
+    // saves them as they change and on quit.
+    StateFile stateFile(calculator);
     Theme theme;
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("calculator", &calculator);

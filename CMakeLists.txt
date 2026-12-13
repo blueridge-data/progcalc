@@ -26,13 +26,15 @@ target_include_directories(progcalc_engine PUBLIC engine)
 
 # The window, as a library so the tests load the same QML the app does.
 # The app and the tests link it together with its plugin, progcalc_uiplugin.
-qt_add_library(progcalc_ui STATIC app/calculator.cpp app/calculator.h app/theme.cpp app/theme.h)
+qt_add_library(progcalc_ui STATIC app/calculator.cpp app/calculator.h app/statefile.cpp app/statefile.h app/theme.cpp app/theme.h)
 set(PROGCALC_QML
     app/Main.qml
     app/BitGrid.qml
     app/CopyButton.qml
     app/KeyButton.qml
     app/Keypad.qml
+    app/HistoryList.qml
+    app/VariableList.qml
     app/Pill.qml
     app/SegmentedControl.qml
     app/ShortcutsOverlay.qml

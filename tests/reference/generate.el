@@ -21,6 +21,29 @@
 
 (load (expand-file-name (nth 0 command-line-args-left)) nil t)
 
+;; Where progcalc deliberately differs from progcalc.el (2026-12-13), the elisp is given an
+;; equivalent it accepts, so it still supplies the expected value. In DEC, digits with an exponent
+;; and no point ("1e3") are a float in progcalc, as in C; progcalc.el wants the point, so it is
+;; given "1.0e3". The output names the expression as written.
+(defconst reference-exponent-only
+  "\\(\\`\\|[^[:alnum:]_.]\\)\\([0-9]+\\)\\([eE][-+]?[0-9]+\\)")
+
+(defun reference-for-elisp (expression radix)
+  "Return EXPRESSION as progcalc.el should read it, in RADIX."
+  (if (/= radix 10)
+      expression
+    (replace-regexp-in-string reference-exponent-only "\\1\\2.0\\3" expression t)))
+
+(defun reference-from-elisp (text expression radix)
+  "Return TEXT, written by progcalc.el from EXPRESSION, with literals as EXPRESSION had them."
+  (let ((start 0))
+    (while (and (= radix 10) (string-match reference-exponent-only expression start))
+      (let ((digits (match-string 2 expression))
+            (exponent (match-string 3 expression)))
+        (setq text (string-replace (concat digits ".0" exponent) (concat digits exponent) text)
+              start (match-end 0))))
+    text))
+
 (defconst reference-variables '(("mask" . #xFF00) ("x" . 5) ("r" . 2.5) ("neg" . -2.5) ("big" . 1e30)))
 (defconst reference-ans 42)
 (defconst reference-pin #x1234)
@@ -61,14 +84,15 @@
        (dolist (bits '(8 16 32 64))
          (dolist (signed '(nil t))
            (princ (format "%d\t%d\t%s\t%s\t%s\n" radix bits (if signed "s" "u") expression
-                          (reference-result expression radix bits signed))))))
+                          (reference-result (reference-for-elisp expression radix) radix bits signed))))))
       ("real"
        (dolist (bits '(32 64))
          (dolist (signed '(nil t))
            (princ (format "%d\t%d\t%s\t%s\t%s\n" radix bits (if signed "s" "u") expression
-                          (reference-real-result expression radix bits signed))))))
+                          (reference-real-result (reference-for-elisp expression radix) radix bits signed))))))
       ("convert"
        (dolist (to '(16 10 8 2))
          (princ (format "%d\t%d\t%s\t%s\n" radix to expression
-                        (or (progcalc--convert-entry expression radix to) "nil")))))
+                        (let ((converted (progcalc--convert-entry (reference-for-elisp expression radix) radix to)))
+                          (if converted (reference-from-elisp converted expression radix) "nil"))))))
       (_ (error "Unknown mode %S" mode)))))

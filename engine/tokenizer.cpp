@@ -2,10 +2,12 @@
 
 #include "error.h"
 
+#include <algorithm>
 #include <array>
 #include <cctype>
 #include <charconv>
 #include <cmath>
+#include <limits>
 
 namespace progcalc
 {
@@ -55,9 +57,11 @@ std::string ToLower(std::string_view text)
     return lower;
 }
 
-// Length of the float literal starting at pos, or 0 if there is none there:
-// digits '.' digits, with digits on at least one side, then an optional exponent and "f".
-size_t FloatLiteralLength(std::string_view text, size_t pos)
+// Length of the float literal starting at pos, or 0 if there is none there: digits '.' digits,
+// with digits on at least one side, then an optional exponent and "f". In DEC, as in C, digits
+// with an exponent and no point are a float too ("1e3"), where progcalc.el wants the point. In
+// HEX "e" is a digit, and in OCT and BIN it was never part of a number, so only DEC reads it.
+size_t FloatLiteralLength(std::string_view text, size_t pos, int radix)
 {
     size_t end = pos;
     while (end < text.size() && IsDigit(text[end]))
@@ -65,20 +69,26 @@ size_t FloatLiteralLength(std::string_view text, size_t pos)
         ++end;
     }
     const bool digitsBefore = end > pos;
-    if (end >= text.size() || text[end] != '.')
+    const bool exponentOnly =
+        radix == 10 && digitsBefore && end < text.size() && (text[end] == 'e' || text[end] == 'E');
+    if (!exponentOnly)
     {
-        return 0;
-    }
-    ++end;
-    const size_t fractionStart = end;
-    while (end < text.size() && IsDigit(text[end]))
-    {
+        if (end >= text.size() || text[end] != '.')
+        {
+            return 0;
+        }
         ++end;
+        const size_t fractionStart = end;
+        while (end < text.size() && IsDigit(text[end]))
+        {
+            ++end;
+        }
+        if (!digitsBefore && end == fractionStart)
+        {
+            return 0;
+        }
     }
-    if (!digitsBefore && end == fractionStart)
-    {
-        return 0;
-    }
+    const size_t mantissaEnd = end;
 
     // The exponent only counts when it has digits; "1.e" is "1." followed by the name "e".
     if (end < text.size() && (text[end] == 'e' || text[end] == 'E'))
@@ -98,12 +108,63 @@ size_t FloatLiteralLength(std::string_view text, size_t pos)
             end = exponent;
         }
     }
+    // Without a point, only the exponent makes it a float: "1e" is 1 and then the name "e".
+    if (exponentOnly && end == mantissaEnd)
+    {
+        return 0;
+    }
 
     if (end < text.size() && (text[end] == 'f' || text[end] == 'F'))
     {
         ++end;
     }
     return end - pos;
+}
+
+// Whether a decimal literal too far out of range for a float is too large rather than too small:
+// the power of ten of its first significant digit, counting the exponent, is not negative.
+bool TooLarge(std::string_view number)
+{
+    const size_t e = number.find_first_of("eE");
+    const std::string_view mantissa = number.substr(0, e);
+    const size_t firstDigit = mantissa.find_first_of("123456789");
+    if (firstDigit == std::string_view::npos)
+    {
+        return false;
+    }
+    const size_t point = std::min(mantissa.find('.'), mantissa.size());
+    long power =
+        firstDigit < point ? static_cast<long>(point - firstDigit) - 1 : -static_cast<long>(firstDigit - point);
+
+    if (e != std::string_view::npos)
+    {
+        std::string_view digits = number.substr(e + 1);
+        const bool negative = !digits.empty() && digits.front() == '-';
+        if (!digits.empty() && (digits.front() == '-' || digits.front() == '+'))
+        {
+            digits.remove_prefix(1);
+        }
+        // An exponent too long for a long is far past either end of the range anyway.
+        long exponent = 0;
+        if (std::from_chars(digits.data(), digits.data() + digits.size(), exponent).ec != std::errc())
+        {
+            exponent = 1'000'000;
+        }
+        power += negative ? -exponent : exponent;
+    }
+    return power >= 0;
+}
+
+// Reads a decimal number into a double or float. Past the type's range it is infinite, or zero
+// when it is too small, as Emacs reads it; from_chars would leave the value untouched instead.
+template <typename T> T ReadDecimal(std::string_view number)
+{
+    T value{};
+    if (std::from_chars(number.data(), number.data() + number.size(), value).ec == std::errc::result_out_of_range)
+    {
+        value = TooLarge(number) ? std::numeric_limits<T>::infinity() : T{0};
+    }
+    return value;
 }
 
 Token FloatToken(std::string_view text)
@@ -115,12 +176,10 @@ Token FloatToken(std::string_view text)
     // from_chars ignores the locale, unlike strtod, which Qt's setlocale call would make read
     // "1.5" as 1 in a locale that writes decimal commas. A single-precision literal is read
     // straight into a float, so it is rounded once rather than through a double.
-    const char *first = number.data();
-    const char *last = number.data() + number.size();
-    std::from_chars(first, last, token.doubleValue);
+    token.doubleValue = ReadDecimal<double>(number);
     if (token.single)
     {
-        std::from_chars(first, last, token.singleValue);
+        token.singleValue = ReadDecimal<float>(number);
     }
     return token;
 }
@@ -292,7 +351,7 @@ std::vector<Token> Tokenize(std::string_view text, int radix)
             continue;
         }
 
-        if (const size_t length = FloatLiteralLength(text, pos); length > 0)
+        if (const size_t length = FloatLiteralLength(text, pos, radix); length > 0)
         {
             tokens.push_back(FloatToken(text.substr(pos, length)));
             pos += length;

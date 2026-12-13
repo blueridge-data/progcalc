@@ -79,6 +79,18 @@ ColumnLayout {
              + (strong ? theme.accent : theme.foreground) + (strong ? "; font-weight:bold" : "") + "'>" + value + "</a>";
     }
 
+    // The details of one bit, from BitRange(bit, bit).
+    function bitText(bit, range) {
+        return line([
+            datum("bit", String(bit), true),
+            datum("is", bits.charAt(wordBits - 1 - bit)),
+            datum("weight", range.weightHex),
+            datum("=", range.weightDec),
+            datum("byte " + (range.byte ?? ""), range.byteValue),
+            datum("field", real ? fieldName(bit) : "")
+        ]);
+    }
+
     // The pairs of a line, kept whole: a line breaks only between them.
     function line(data) {
         return data.filter(text => text !== "").join("&nbsp;&nbsp;&nbsp; ");
@@ -273,6 +285,21 @@ ColumnLayout {
             }
         }
 
+        // Never seen: the details of the word's top bit, which has the longest weight, laid out
+        // at the details' width, to measure the room any bit's details need. Rich text's line
+        // height depends on the fonts in it, so only the real text measures it right. It is kept
+        // visible but transparent, outside any layout, since text that isn't shown isn't laid out
+        // the same way, and disabled, so it takes no pointer.
+        Details {
+            id: longestBit
+
+            x: cellArea.width / 2 - width / 2
+            width: pad.width
+            opacity: 0
+            enabled: false
+            text: pad.bitText(pad.wordBits - 1, calculator.BitRange(pad.wordBits - 1, pad.wordBits - 1))
+        }
+
         // One handler for the whole pad, so a drag can run from one bit across the others.
         MouseArea {
             property int pressedBit: -1
@@ -313,11 +340,15 @@ ColumnLayout {
     }
 
     // The details: the selection read as a number, or the bit under the pointer, centred under
-    // the bits. A fixed height, so the keypad doesn't move as they change.
+    // the bits. Room is kept for any bit's details, so hovering never moves what is below; a
+    // selection, made on purpose, takes the room it needs from the keypad.
     ColumnLayout {
+        id: detailsColumn
+
         Layout.fillWidth: true
         Layout.fillHeight: false
-        Layout.preferredHeight: 86 * theme.textScale
+        // The longest bit's details, and the spacing before the filler at the bottom.
+        Layout.minimumHeight: longestBit.implicitHeight + detailsColumn.spacing
         spacing: 6 * theme.textScale
 
         Details {
@@ -372,23 +403,16 @@ ColumnLayout {
 
         Details {
             visible: !pad.hasSelection && pad.hoveredBit >= 0
-            text: pad.hoveredBit < 0 ? "" : pad.line([
-                pad.datum("bit", String(pad.hoveredBit), true),
-                pad.datum("is", pad.bits.charAt(pad.wordBits - 1 - pad.hoveredBit)),
-                pad.datum("weight", pad.details.weightHex),
-                pad.datum("=", pad.details.weightDec),
-                pad.datum("byte " + (pad.details.byte ?? ""), pad.details.byteValue),
-                pad.datum("field", pad.real ? pad.fieldName(pad.hoveredBit) : "")
-            ])
+            text: pad.hoveredBit < 0 ? "" : pad.bitText(pad.hoveredBit, pad.details)
         }
         Text {
             Layout.fillWidth: true
             Layout.preferredWidth: 1
-            visible: !pad.hasSelection
+            // In the place the details take, so it costs no room of its own.
+            visible: !pad.hasSelection && pad.hoveredBit < 0
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
-            text: pad.hoveredBit >= 0 ? "click to flip  ·  drag to select a run of bits"
-                                      : "hover a bit for details  ·  click to flip  ·  drag to select"
+            text: "hover a bit for details  ·  click to flip  ·  drag to select"
             font.pixelSize: 11 * theme.textScale
             color: theme.faint
         }

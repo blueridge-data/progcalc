@@ -16,7 +16,7 @@ Rectangle {
     signal selected
     signal copy
 
-    implicitHeight: 28 * theme.textScale
+    implicitHeight: 26 * theme.textScale
     radius: Math.min(4, theme.radius)
     color: hover.hovered && selectable ? theme.surface : "transparent"
 

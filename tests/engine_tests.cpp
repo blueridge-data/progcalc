@@ -7,9 +7,26 @@
 #include <QtTest>
 
 #include <fstream>
+#include <map>
 #include <sstream>
 
 using namespace progcalc;
+
+namespace
+{
+
+// Where switching base deliberately writes an entry differently from progcalc.el (2026-12-13):
+// a sign after another sign is unary, so it stays with its number, and two of the same sign keep
+// a space between them rather than reading as C's "--" or "++". Keyed by from, to and entry.
+const std::map<std::string, std::string> CONVERSION_DIFFERENCES = {
+    {"10\t16\t- -5", "- -5"},  {"10\t10\t- -5", "- -5"},  {"10\t8\t- -5", "- -5"},  {"10\t2\t- -5", "- -101"},
+    {"10\t16\t- - 5", "- -5"}, {"10\t10\t- - 5", "- -5"}, {"10\t8\t- - 5", "- -5"}, {"10\t2\t- - 5", "- -101"},
+    {"10\t16\t+ +5", "+ +5"},  {"10\t10\t+ +5", "+ +5"},  {"10\t8\t+ +5", "+ +5"},  {"10\t2\t+ +5", "+ +101"},
+    {"10\t16\t- +5", "-+5"},   {"10\t10\t- +5", "-+5"},   {"10\t8\t- +5", "-+5"},   {"10\t2\t- +5", "-+101"},
+    {"10\t16\t~-5", "~-5"},    {"10\t10\t~-5", "~-5"},    {"10\t8\t~-5", "~-5"},    {"10\t2\t~-5", "~-101"},
+};
+
+} // namespace
 
 class EngineTests : public QObject
 {
@@ -114,7 +131,10 @@ class EngineTests : public QObject
 
             const std::optional<std::string> converted = ConvertEntry(entry, std::stoi(from), std::stoi(to));
             const std::string got = converted.value_or("nil");
-            const std::string want = tooWide ? "nil" : expected;
+            const auto difference = CONVERSION_DIFFERENCES.find(from + "\t" + to + "\t" + entry);
+            const std::string want = tooWide                                      ? "nil"
+                                     : difference != CONVERSION_DIFFERENCES.end() ? difference->second
+                                                                                  : expected;
 
             ++lines;
             if (got != want)

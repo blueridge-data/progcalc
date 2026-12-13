@@ -356,3 +356,22 @@
 10 6 ^ 3
 10 ~1
 10 1 >> 1
+
+# Exponents without a decimal point, and literals out of a double's range
+10 1E3
+10 2e-5
+10 1e3f
+16 1e3
+8 1e3
+10 1e400
+10 1.0e400
+10 -1.0e400
+10 1.0e-400
+10 1.0e39f
+
+# Signs in a row
+10 - - 5
+10 + +5
+10 - +5
+10 ~-5
+10 -(-5)

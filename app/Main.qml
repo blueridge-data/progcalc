@@ -7,6 +7,8 @@ ApplicationWindow {
     id: window
 
     readonly property real textScale: theme.textScale
+    // What fills the bottom of the window: 0 the keys, 1 the history, 2 the variables.
+    property int panel: 0
 
     // Types at the cursor, over any selection. An operator on an empty entry continues from the
     // last result, as typing one does.
@@ -15,6 +17,12 @@ ApplicationWindow {
             entry.text = calculator.AnsEntryForm();
             entry.cursorPosition = entry.text.length;
         }
+        insert(text);
+    }
+
+    // Types a value or a name at the cursor, over any selection. Unlike type(), a leading minus
+    // is the value's own sign, not an operator to continue from the last result with.
+    function insert(text) {
         if (entry.selectedText !== "")
             entry.remove(entry.selectionStart, entry.selectionEnd);
         const position = entry.cursorPosition;
@@ -103,6 +111,18 @@ ApplicationWindow {
     Shortcut {
         sequence: "Alt+R"
         onActivated: calculator.ToggleReal()
+    }
+    Shortcut {
+        sequence: "Ctrl+1"
+        onActivated: window.panel = 0
+    }
+    Shortcut {
+        sequence: "Ctrl+2"
+        onActivated: window.panel = 1
+    }
+    Shortcut {
+        sequence: "Ctrl+3"
+        onActivated: window.panel = 2
     }
     Shortcut {
         sequences: ["F1", "Ctrl+?", "Ctrl+/"]
@@ -230,6 +250,15 @@ ApplicationWindow {
                                 return;
                             case Qt.Key_Backtab:
                                 calculator.CycleRadix(-1);
+                                event.accepted = true;
+                                return;
+                            case Qt.Key_Up:
+                            case Qt.Key_Down:
+                                // The entry follows the calculator's input as it changes, so the
+                                // cursor goes to the end once it has.
+                                if (event.key === Qt.Key_Up ? calculator.HistoryPrevious()
+                                                            : calculator.HistoryNext())
+                                    cursorPosition = text.length;
                                 event.accepted = true;
                                 return;
                             case Qt.Key_Return:
@@ -396,15 +425,54 @@ ApplicationWindow {
             Layout.fillHeight: false
         }
 
-        Keypad {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.topMargin: 4 * window.textScale
-            onTyped: text => {
-                window.type(text);
+        // The keys, the history or the variables, in the same place.
+        SegmentedControl {
+            Layout.alignment: Qt.AlignHCenter
+            Layout.topMargin: 2 * window.textScale
+            options: [
+                { label: "Keys", value: 0, hint: "Ctrl+1" },
+                { label: "History" + (calculator.history.length > 0 ? "  " + calculator.history.length : ""),
+                  value: 1, hint: "Ctrl+2" },
+                // Not counting ans, which is always there.
+                { label: "Variables" + (calculator.variables.length > 1 ? "  " + (calculator.variables.length - 1) : ""),
+                  value: 2, hint: "Ctrl+3" }
+            ]
+            current: window.panel
+            onChosen: value => {
+                window.panel = value;
                 entry.forceActiveFocus();
             }
-            onActed: action => window.act(action)
+        }
+        StackLayout {
+            objectName: "panels"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            currentIndex: window.panel
+
+            Keypad {
+                onTyped: text => {
+                    window.type(text);
+                    entry.forceActiveFocus();
+                }
+                onActed: action => window.act(action)
+            }
+            HistoryList {
+                onRecalled: index => {
+                    calculator.RecallHistory(index);
+                    entry.cursorPosition = entry.text.length;
+                    entry.forceActiveFocus();
+                }
+                onInserted: text => {
+                    window.insert(text);
+                    entry.forceActiveFocus();
+                }
+            }
+            VariableList {
+                onInserted: text => {
+                    window.insert(text);
+                    entry.forceActiveFocus();
+                }
+            }
         }
     }
 

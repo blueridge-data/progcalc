@@ -97,7 +97,7 @@ GridLayout {
             Layout.columnSpan: modelData.span ?? 1
             Layout.preferredWidth: 60 * theme.textScale
             Layout.preferredHeight: 42 * theme.textScale
-            Layout.minimumHeight: 32 * theme.textScale
+            Layout.minimumHeight: 26 * theme.textScale
             label: modelData.label
             hint: modelData.hint ?? ""
             kind: modelData.kind ?? "digit"

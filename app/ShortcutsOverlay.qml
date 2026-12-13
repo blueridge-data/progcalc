@@ -9,6 +9,8 @@ Popup {
     readonly property var shortcuts: [
         ["Enter  or  =", "Commit the result as ans"],
         ["Esc", "Clear the entry; on an empty entry, reset ans to 0"],
+        ["↑  /  ↓", "Earlier / later expressions, kept between runs"],
+        ["Ctrl+1  2  3", "Show the keys, the history or the variables"],
         ["Tab  /  Shift+Tab", "Next / previous input base"],
         ["Alt+H  D  O  B", "Input in HEX, DEC, OCT or BIN"],
         ["Alt+W", "Next word size"],

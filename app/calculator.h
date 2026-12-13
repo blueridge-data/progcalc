@@ -2,8 +2,11 @@
 
 #include "evaluator.h"
 
+#include <QJsonObject>
+#include <QList>
 #include <QObject>
 #include <QString>
+#include <QVariantList>
 #include <QVariantMap>
 
 // The calculator's state for the window: the entry, the mode, and everything the window shows.
@@ -35,6 +38,11 @@ class Calculator : public QObject
     Q_PROPERTY(QString bitString READ BitString NOTIFY DisplayChanged)
     // The last committed expression, shown above its result until the next one.
     Q_PROPERTY(QString lastExpression READ LastExpression NOTIFY DisplayChanged)
+    // The history, newest first, as {index, expression, result, entry}: the expression and its
+    // result in the current base, and the result as it would be typed.
+    Q_PROPERTY(QVariantList history READ HistoryList NOTIFY ListsChanged)
+    // ans, then the variables by name, as {name, value, real, ans}, the value in the current base.
+    Q_PROPERTY(QVariantList variables READ VariableList NOTIFY ListsChanged)
 
   public:
     explicit Calculator(QObject *parent = nullptr);
@@ -65,6 +73,8 @@ class Calculator : public QObject
     bool HasCommitted() const;
     QString BitString() const;
     QString LastExpression() const;
+    QVariantList HistoryList() const;
+    QVariantList VariableList() const;
 
     // Commits the entry's result as ans (and to its variable, for "name = ...") and clears it.
     Q_INVOKABLE void Commit();
@@ -95,12 +105,48 @@ class Calculator : public QObject
     Q_INVOKABLE void ChangeBits(int high, int low, const QString &how);
     Q_INVOKABLE void Copy(const QString &text) const;
 
+    // Recall the previous or next committed expression into the entry, written in the current
+    // base, as a shell's history does; going past the newest brings back what was being typed.
+    // Each returns whether it moved.
+    Q_INVOKABLE bool HistoryPrevious();
+    Q_INVOKABLE bool HistoryNext();
+    // Puts one history entry (by the index HistoryList gives) in the entry; ↑ and ↓ go on from it.
+    Q_INVOKABLE void RecallHistory(int index);
+    Q_INVOKABLE void ForgetVariable(const QString &name);
+
+    // Everything worth keeping between runs: the modes, ans, the variables, the last expression
+    // and the history. Restoring ignores anything missing or malformed, field by field.
+    QJsonObject SaveState() const;
+    void RestoreState(const QJsonObject &state);
+
   signals:
+    // Something SaveState would save has changed.
+    void StateChanged();
+    void ListsChanged();
     void InputChanged();
     void ModeChanged();
     void DisplayChanged();
 
   private:
+    struct HistoryEntry
+    {
+        QString expression;
+        // The base it was typed in, which its numbers are written in.
+        int radix;
+        progcalc::Value value;
+    };
+
+    QString ExpressionInCurrentBase(const HistoryEntry &entry) const;
+    // A value as the result shows it, and as it would be typed, in the current mode and base.
+    QString ShownForm(const progcalc::Value &value) const;
+    QString TypedForm(const progcalc::Value &value) const;
+
+    // As many history entries as progcalc.el keeps.
+    static constexpr int HISTORY_MAX = 200;
+
+    // Sets the entry without leaving the history, as recalling an entry does.
+    void ReplaceInput(const QString &input);
+    void ShowHistoryEntry();
     void Update();
     progcalc::Context MakeContext() const;
     // The word integers are read in, even in real mode.
@@ -123,6 +169,10 @@ class Calculator : public QObject
     progcalc::Value ans_ = uint64_t{0};
     bool hasCommitted_ = false;
     QString lastExpression_;
+    // Oldest first. While recalling, the index of the entry shown and what was typed before.
+    QList<HistoryEntry> history_;
+    int historyIndex_ = -1;
+    QString historyDraft_;
 
     // The entry's value, to commit; and the bits shown, which stay the last valid ones while the
     // entry doesn't parse.

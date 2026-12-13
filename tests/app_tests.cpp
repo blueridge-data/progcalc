@@ -1,6 +1,10 @@
 #include "calculator.h"
+#include "statefile.h"
 #include "theme.h"
 
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQmlExtensionPlugin>
@@ -52,6 +56,20 @@ class AppTests : public QObject
         bitPad->setProperty("selectionHigh", 62);
         bitPad->setProperty("selectionLow", 52);
         calculator.SetInput("2.5");
+
+        // Both lists, with something in them and with a variable of each kind.
+        calculator.SetInput("half = 0.5");
+        calculator.Commit();
+        calculator.ToggleReal();
+        calculator.SetInput("x = 5");
+        calculator.Commit();
+        QObject *root = engine.rootObjects().value(0);
+        for (int panel : {1, 2, 0})
+        {
+            root->setProperty("panel", panel);
+            QTest::qWait(20);
+        }
+        calculator.ForgetVariable("x");
 
         QObject *shortcuts = engine.rootObjects().value(0)->findChild<QObject *>("shortcuts");
         QVERIFY(shortcuts);
@@ -127,6 +145,21 @@ class AppTests : public QObject
         calculator.SetInput("-1");
         save("64-bit");
 
+        // A few things to show in the history and variables.
+        calculator.SetInput("mask = 0xFF00");
+        calculator.Commit();
+        calculator.SetInput("mask >> 8 | 0x0F");
+        calculator.Commit();
+        calculator.SetInput("rol(mask, 4)");
+        calculator.Commit();
+        calculator.SetInput("");
+        QObject *root = engine.rootObjects().value(0);
+        root->setProperty("panel", 1);
+        save("history");
+        root->setProperty("panel", 2);
+        save("variables");
+        root->setProperty("panel", 0);
+
         calculator.SetRadix(10);
         calculator.ToggleReal();
         calculator.SetInput("(1/255)*45");
@@ -171,6 +204,27 @@ class AppTests : public QObject
                 QCOMPARE(pad->width(), width);
             }
         }
+
+        // Hovering, even the 64-bit word's top bit with its longest details, doesn't move what is
+        // below the bits either. (A selection may: it is made on purpose.)
+        pad->setProperty("selectionHigh", -1);
+        pad->setProperty("selectionLow", -1);
+        calculator.SetBits(64);
+        calculator.SetInput("-1");
+        auto *panels = window->findChild<QQuickItem *>("panels");
+        QVERIFY(panels);
+        const auto panelsTop = [&] { return panels->mapToScene(QPointF(0, 0)).y(); };
+        pad->setProperty("hoveredBit", -1);
+        QTest::qWait(50);
+        const qreal top = panelsTop();
+        for (int hovered : {0, 31, 63, -1})
+        {
+            pad->setProperty("hoveredBit", hovered);
+            QTest::qWait(30);
+            QCOMPARE(panelsTop(), top);
+        }
+        // And the panels stay inside the window.
+        QVERIFY(panels->mapToScene(QPointF(0, panels->height())).y() <= window->height());
     }
 
     void FlippingABitRewritesTheEntry()
@@ -262,6 +316,207 @@ class AppTests : public QObject
         calculator.SetInput("");
         calculator.Clear();
         QCOMPARE(calculator.LastExpression(), QString());
+    }
+
+    void HistoryRecallsCommittedExpressions()
+    {
+        Calculator calculator;
+        QVERIFY(!calculator.HistoryPrevious());
+        calculator.SetInput("1 + 2");
+        calculator.Commit();
+        calculator.SetInput("0xFF");
+        calculator.Commit();
+        // Committing the newest again adds nothing.
+        calculator.SetInput("0xFF");
+        calculator.Commit();
+
+        calculator.SetInput("4");
+        QVERIFY(calculator.HistoryPrevious());
+        QCOMPARE(calculator.Input(), QString("0xFF"));
+        QVERIFY(calculator.HistoryPrevious());
+        QCOMPARE(calculator.Input(), QString("1 + 2"));
+        QVERIFY(!calculator.HistoryPrevious());
+        QVERIFY(calculator.HistoryNext());
+        QCOMPARE(calculator.Input(), QString("0xFF"));
+        // Past the newest, what was being typed comes back.
+        QVERIFY(calculator.HistoryNext());
+        QCOMPARE(calculator.Input(), QString("4"));
+        QVERIFY(!calculator.HistoryNext());
+
+        // Typing leaves the history: the next recall starts from the newest again.
+        QVERIFY(calculator.HistoryPrevious());
+        QVERIFY(calculator.HistoryPrevious());
+        calculator.SetInput("5");
+        QVERIFY(calculator.HistoryPrevious());
+        QCOMPARE(calculator.Input(), QString("0xFF"));
+    }
+
+    void ListsShowHistoryAndVariablesInTheCurrentBase()
+    {
+        Calculator calculator;
+        calculator.SetInput("x = 255");
+        calculator.Commit();
+        calculator.SetInput("x - 256");
+        calculator.Commit();
+        calculator.SetRadix(16);
+
+        const QVariantList history = calculator.HistoryList();
+        QCOMPARE(history.size(), 2);
+        // Newest first, the expression rewritten and the result written in HEX.
+        const QVariantMap newest = history.at(0).toMap();
+        QCOMPARE(newest.value("expression").toString(), QString("x - 100"));
+        QCOMPARE(newest.value("result").toString(), QString("0xFFFFFFFF"));
+        QCOMPARE(newest.value("entry").toString(), QString("FFFFFFFF"));
+        QCOMPARE(history.at(1).toMap().value("expression").toString(), QString("x = FF"));
+
+        calculator.SetSigned(true);
+        calculator.SetRadix(10);
+        // A negative result is typed with its sign.
+        QCOMPARE(calculator.HistoryList().at(0).toMap().value("entry").toString(), QString("-1"));
+
+        const QVariantList variables = calculator.VariableList();
+        QCOMPARE(variables.size(), 2);
+        QCOMPARE(variables.at(0).toMap().value("name").toString(), QString("ans"));
+        QCOMPARE(variables.at(0).toMap().value("value").toString(), QString("-1"));
+        QCOMPARE(variables.at(1).toMap().value("name").toString(), QString("x"));
+        QCOMPARE(variables.at(1).toMap().value("value").toString(), QString("255"));
+
+        // Recalling one puts it in the entry, and ↑ and ↓ go on from there.
+        calculator.RecallHistory(0);
+        QCOMPARE(calculator.Input(), QString("x = 255"));
+        QVERIFY(calculator.HistoryNext());
+        QCOMPARE(calculator.Input(), QString("x - 256"));
+
+        calculator.ForgetVariable("x");
+        QCOMPARE(calculator.VariableList().size(), 1);
+        // The entry names it, and now can't be read.
+        QVERIFY(!calculator.Message().isEmpty());
+    }
+
+    void HistoryIsWrittenInTheCurrentBase()
+    {
+        Calculator calculator;
+        calculator.SetInput("255 + 1");
+        calculator.Commit();
+        calculator.SetRadix(16);
+        QVERIFY(calculator.HistoryPrevious());
+        QCOMPARE(calculator.Input(), QString("FF + 1"));
+    }
+
+    void HistoryKeepsTheNewest()
+    {
+        Calculator calculator;
+        for (int i = 0; i < 205; ++i)
+        {
+            calculator.SetInput(QString::number(i));
+            calculator.Commit();
+        }
+        int recalled = 0;
+        while (calculator.HistoryPrevious())
+        {
+            ++recalled;
+        }
+        QCOMPARE(recalled, 200);
+        QCOMPARE(calculator.Input(), QString("5"));
+    }
+
+    void StateRoundTrips()
+    {
+        Calculator before;
+        before.SetBits(16);
+        before.SetSigned(true);
+        before.SetInput("mask = 0xFF00");
+        before.Commit();
+        before.ToggleReal();
+        before.SetInput("half = 2.5");
+        before.Commit();
+        before.SetInput("nan");
+        before.Commit();
+        before.SetRadix(16);
+
+        // Through text, as the file holds it.
+        Calculator after;
+        after.RestoreState(QJsonDocument::fromJson(QJsonDocument(before.SaveState()).toJson()).object());
+        QCOMPARE(after.Radix(), 16);
+        QVERIFY(after.Real());
+        QVERIFY(after.IsSigned());
+        QVERIFY(after.HasCommitted());
+        QCOMPARE(after.LastExpression(), QString("nan"));
+        // NaN survives, which a JSON number couldn't hold.
+        QCOMPARE(after.AnsEntryForm(), QString("nan"));
+        after.SetInput("half");
+        QCOMPARE(after.Result(), QString("2.5"));
+
+        // Integer mode returns to the 16-bit word it was in, with its integer variable.
+        after.ToggleReal();
+        QCOMPARE(after.Bits(), 16);
+        after.SetInput("mask");
+        QCOMPARE(after.Hex(), QString("0xFF00"));
+
+        after.SetInput("");
+        QVERIFY(after.HistoryPrevious());
+        QCOMPARE(after.Input(), QString("nan"));
+    }
+
+    void StateIgnoresWhatItCantRead()
+    {
+        Calculator calculator;
+        calculator.RestoreState(QJsonObject{{"version", 1},
+                                            {"radix", 7},
+                                            {"bits", 12},
+                                            {"ans", QJsonObject{{"integer", "not hex"}}},
+                                            {"variables", QJsonObject{{"x", 5}}},
+                                            {"history", QJsonArray{QJsonObject{{"expression", "1"}, {"radix", 3}}}}});
+        QCOMPARE(calculator.Radix(), 10);
+        QCOMPARE(calculator.Bits(), 32);
+        QVERIFY(!calculator.HasCommitted());
+        QVERIFY(!calculator.HistoryPrevious());
+        calculator.SetInput("x");
+        QVERIFY(!calculator.Message().isEmpty());
+
+        // A file from a later version is left alone rather than half read.
+        calculator.RestoreState(QJsonObject{{"version", 2}, {"radix", 16}});
+        QCOMPARE(calculator.Radix(), 10);
+    }
+
+    void StateFileSavesAndLoads()
+    {
+        QTemporaryDir directory;
+        const QString path = directory.path() + "/progcalc/state.json";
+        {
+            Calculator calculator;
+            StateFile stateFile(calculator, path);
+            calculator.SetInput("x = 5");
+            calculator.Commit();
+            calculator.SetRadix(2);
+            // Not yet written: changes wait a moment, and are written when the file goes away.
+            QVERIFY(!QFile::exists(path));
+        }
+        QVERIFY(QFile::exists(path));
+
+        Calculator calculator;
+        StateFile stateFile(calculator, path);
+        QCOMPARE(calculator.Radix(), 2);
+        calculator.SetInput("x");
+        QCOMPARE(calculator.Dec(), QString("5"));
+    }
+
+    void UnreadableStateFileIsSetAside()
+    {
+        QTemporaryDir directory;
+        const QString path = directory.path() + "/state.json";
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("{ not json");
+        file.close();
+
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("isn't valid state"));
+        Calculator calculator;
+        StateFile stateFile(calculator, path);
+        QCOMPARE(calculator.Radix(), 10);
+        QVERIFY(!QFile::exists(path));
+        const QStringList aside = QDir(directory.path()).entryList({"state.json.unreadable-*"});
+        QCOMPARE(aside.size(), 1);
     }
 
     void ThemeReadsOmarchyColors()
@@ -419,8 +674,10 @@ class AppTests : public QObject
         QCOMPARE(calculator.Result(), QString("-1.0"));
         QCOMPARE(calculator.AnsEntryForm(), QString("-1.0"));
 
+        // "1e20" is a float, as in C, where progcalc.el wants "1.0e20".
         calculator.SetInput("ans * 1e20 / 1e20 * 1.0e20");
-        QCOMPARE(calculator.Message(), QString("'E' is not a DEC digit"));
+        QCOMPARE(calculator.Message(), QString());
+        QCOMPARE(calculator.Result(), QString("-1e+20"));
         calculator.SetInput("-1.0e20");
         calculator.Commit();
         QCOMPARE(calculator.AnsEntryForm(), QString("-1.0e+20"));

@@ -2,11 +2,17 @@
 
 #include "error.h"
 #include "format.h"
+#include "ieee754.h"
 #include "word.h"
 
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QJsonArray>
 #include <QStringList>
+
+#include <algorithm>
+#include <iterator>
+#include <optional>
 
 namespace
 {
@@ -18,10 +24,55 @@ QString FromStd(const std::string &text)
     return QString::fromStdString(text);
 }
 
+// The version of SaveState's layout, to read older files differently if it ever changes.
+constexpr int STATE_VERSION = 1;
+
+// A value as JSON. Both kinds are kept as their exact bits in hex, since JSON numbers can't hold
+// every 64-bit integer, NaN or infinity.
+QJsonObject ValueToJson(const progcalc::Value &value)
+{
+    if (const auto *real = std::get_if<double>(&value))
+    {
+        return {{"real", QString::number(progcalc::DoubleBits(*real), 16)}};
+    }
+    return {{"integer", QString::number(std::get<uint64_t>(value), 16)}};
+}
+
+std::optional<progcalc::Value> ValueFromJson(const QJsonValue &json)
+{
+    const QJsonObject object = json.toObject();
+    bool ok = false;
+    if (object.value("real").isString())
+    {
+        const uint64_t bits = object.value("real").toString().toULongLong(&ok, 16);
+        return ok ? std::optional<progcalc::Value>(progcalc::DoubleOf(bits)) : std::nullopt;
+    }
+    if (object.value("integer").isString())
+    {
+        const uint64_t integer = object.value("integer").toString().toULongLong(&ok, 16);
+        return ok ? std::optional<progcalc::Value>(integer) : std::nullopt;
+    }
+    return std::nullopt;
+}
+
+bool IsRadix(int radix)
+{
+    return std::find(std::begin(RADIXES), std::end(RADIXES), radix) != std::end(RADIXES);
+}
+
+bool IsWordSize(int bits)
+{
+    return std::find(std::begin(progcalc::WORD_SIZES), std::end(progcalc::WORD_SIZES), bits) !=
+           std::end(progcalc::WORD_SIZES);
+}
+
 } // namespace
 
 Calculator::Calculator(QObject *parent) : QObject(parent)
 {
+    connect(this, &Calculator::ModeChanged, this, &Calculator::StateChanged);
+    // The lists are written in the current base and word.
+    connect(this, &Calculator::ModeChanged, this, &Calculator::ListsChanged);
     Update();
 }
 
@@ -31,6 +82,13 @@ QString Calculator::Input() const
 }
 
 void Calculator::SetInput(const QString &input)
+{
+    // Typing, or anything else that sets the entry, leaves the history.
+    historyIndex_ = -1;
+    ReplaceInput(input);
+}
+
+void Calculator::ReplaceInput(const QString &input)
 {
     if (input == input_)
     {
@@ -188,7 +246,23 @@ void Calculator::Commit()
     ans_ = value_;
     hasCommitted_ = true;
     lastExpression_ = input_.trimmed();
+    // Recalling the newest entry and committing it again adds no new entry; its value is updated,
+    // since an expression with ans or a variable in it can give a new one.
+    if (!history_.isEmpty() && history_.last().expression == lastExpression_ && history_.last().radix == radix_)
+    {
+        history_.last().value = value_;
+    }
+    else
+    {
+        history_.append({lastExpression_, radix_, value_});
+        while (history_.size() > HISTORY_MAX)
+        {
+            history_.removeFirst();
+        }
+    }
     SetInput("");
+    emit ListsChanged();
+    emit StateChanged();
 }
 
 void Calculator::Clear()
@@ -199,9 +273,133 @@ void Calculator::Clear()
         hasCommitted_ = false;
         lastExpression_.clear();
         Update();
+        emit ListsChanged();
+        emit StateChanged();
         return;
     }
     SetInput("");
+}
+
+bool Calculator::HistoryPrevious()
+{
+    if (history_.isEmpty() || historyIndex_ == 0)
+    {
+        return false;
+    }
+    if (historyIndex_ < 0)
+    {
+        historyDraft_ = input_;
+        historyIndex_ = static_cast<int>(history_.size());
+    }
+    --historyIndex_;
+    ShowHistoryEntry();
+    return true;
+}
+
+bool Calculator::HistoryNext()
+{
+    if (historyIndex_ < 0)
+    {
+        return false;
+    }
+    if (++historyIndex_ < history_.size())
+    {
+        ShowHistoryEntry();
+        return true;
+    }
+    historyIndex_ = -1;
+    ReplaceInput(historyDraft_);
+    return true;
+}
+
+void Calculator::ShowHistoryEntry()
+{
+    ReplaceInput(ExpressionInCurrentBase(history_.at(historyIndex_)));
+}
+
+QString Calculator::ExpressionInCurrentBase(const HistoryEntry &entry) const
+{
+    // An entry is written in the base it was typed in, which may not be the base now.
+    if (entry.radix == radix_)
+    {
+        return entry.expression;
+    }
+    const auto converted = progcalc::ConvertEntry(entry.expression.toStdString(), entry.radix, radix_);
+    return converted ? FromStd(*converted) : entry.expression;
+}
+
+QString Calculator::ShownForm(const progcalc::Value &value) const
+{
+    const uint64_t bits = DisplayBits(value);
+    return real_ ? FromStd(progcalc::FormatDouble(progcalc::DoubleOf(bits)))
+                 : FromStd(progcalc::CopyForm(bits, radix_, bits_, isSigned_));
+}
+
+QString Calculator::TypedForm(const progcalc::Value &value) const
+{
+    const uint64_t bits = DisplayBits(value);
+    return real_ ? FromStd(progcalc::RealEntryForm(progcalc::DoubleOf(bits)))
+                 : FromStd(progcalc::EntryForm(bits, radix_, bits_, isSigned_));
+}
+
+QVariantList Calculator::HistoryList() const
+{
+    QVariantList list;
+    for (int index = static_cast<int>(history_.size()) - 1; index >= 0; --index)
+    {
+        const HistoryEntry &entry = history_.at(index);
+        list.append(QVariantMap{
+            {"index", index},
+            {"expression", ExpressionInCurrentBase(entry)},
+            {"result", ShownForm(entry.value)},
+            {"entry", TypedForm(entry.value)},
+        });
+    }
+    return list;
+}
+
+QVariantList Calculator::VariableList() const
+{
+    QVariantList list{QVariantMap{
+        {"name", "ans"}, {"value", ShownForm(ans_)}, {"real", std::holds_alternative<double>(ans_)}, {"ans", true}}};
+    // The map keeps them sorted by name.
+    for (const auto &[name, value] : variables_)
+    {
+        list.append(QVariantMap{{"name", FromStd(name)},
+                                {"value", ShownForm(value)},
+                                {"real", std::holds_alternative<double>(value)},
+                                {"ans", false}});
+    }
+    return list;
+}
+
+void Calculator::RecallHistory(int index)
+{
+    if (index < 0 || index >= history_.size())
+    {
+        return;
+    }
+    // From here, ↑ and ↓ go on to the entries either side of it.
+    if (historyIndex_ < 0)
+    {
+        historyDraft_ = input_;
+    }
+    historyIndex_ = index;
+    ShowHistoryEntry();
+}
+
+void Calculator::ForgetVariable(const QString &name)
+{
+    const auto found = variables_.find(name.toStdString());
+    if (found == variables_.end())
+    {
+        return;
+    }
+    variables_.erase(found);
+    // The entry may name it, and now reads differently.
+    Update();
+    emit ListsChanged();
+    emit StateChanged();
 }
 
 void Calculator::CycleRadix(int step)
@@ -434,4 +632,87 @@ void Calculator::ChangeBits(int high, int low, const QString &how)
 void Calculator::Copy(const QString &text) const
 {
     QGuiApplication::clipboard()->setText(text);
+}
+
+QJsonObject Calculator::SaveState() const
+{
+    QJsonObject variables;
+    for (const auto &[name, value] : variables_)
+    {
+        variables.insert(FromStd(name), ValueToJson(value));
+    }
+    QJsonArray history;
+    for (const HistoryEntry &entry : history_)
+    {
+        history.append(
+            QJsonObject{{"expression", entry.expression}, {"radix", entry.radix}, {"value", ValueToJson(entry.value)}});
+    }
+    return {
+        {"version", STATE_VERSION},
+        {"radix", radix_},
+        // The integer word, which real mode keeps aside.
+        {"bits", WordBits()},
+        {"signed", isSigned_},
+        {"real", real_},
+        {"ans", ValueToJson(ans_)},
+        {"hasCommitted", hasCommitted_},
+        {"lastExpression", lastExpression_},
+        {"variables", variables},
+        {"history", history},
+    };
+}
+
+void Calculator::RestoreState(const QJsonObject &state)
+{
+    if (state.value("version").toInt() != STATE_VERSION)
+    {
+        return;
+    }
+    if (const int radix = state.value("radix").toInt(); IsRadix(radix))
+    {
+        radix_ = radix;
+    }
+    if (const int bits = state.value("bits").toInt(); IsWordSize(bits))
+    {
+        integerBits_ = bits;
+    }
+    isSigned_ = state.value("signed").toBool(isSigned_);
+    real_ = state.value("real").toBool(real_);
+    bits_ = real_ ? 64 : integerBits_;
+
+    // Values are kept as they were, but read into the mode now, in case the file was edited.
+    if (const auto ans = ValueFromJson(state.value("ans")))
+    {
+        ans_ = Convert(*ans);
+        hasCommitted_ = state.value("hasCommitted").toBool();
+        lastExpression_ = state.value("lastExpression").toString();
+    }
+    const QJsonObject variables = state.value("variables").toObject();
+    for (auto it = variables.begin(); it != variables.end(); ++it)
+    {
+        if (const auto value = ValueFromJson(it.value()))
+        {
+            variables_[it.key().toStdString()] = *value;
+        }
+    }
+    history_.clear();
+    for (const QJsonValue &json : state.value("history").toArray())
+    {
+        const QJsonObject entry = json.toObject();
+        const QString expression = entry.value("expression").toString();
+        const int radix = entry.value("radix").toInt();
+        const auto value = ValueFromJson(entry.value("value"));
+        if (!expression.isEmpty() && IsRadix(radix) && value)
+        {
+            history_.append({expression, radix, *value});
+        }
+    }
+    while (history_.size() > HISTORY_MAX)
+    {
+        history_.removeFirst();
+    }
+    historyIndex_ = -1;
+
+    emit ModeChanged();
+    Update();
 }

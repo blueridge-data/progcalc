@@ -165,10 +165,16 @@ std::optional<std::string> ConvertEntry(std::string_view entry, int from, int to
         }
         const std::string text = token.kind == TokenKind::Integer ? Digits(token.integer, to) : token.text;
 
+        // A sign after another sign is unary too, where progcalc.el reads it as binary and writes
+        // "- -5" as "-- 5".
         const bool isUnary = (text == "-" || text == "+" || text == "~" || text == "!") &&
-                             (previous == Previous::None || (previous == Previous::Operator && previousText != ")"));
-        const bool tight = previous == Previous::None || previous == Previous::Unary || previousText == "(" ||
-                           text == ")" || text == "," || (text == "(" && previous == Previous::Name);
+                             (previous == Previous::None || previous == Previous::Unary ||
+                              (previous == Previous::Operator && previousText != ")"));
+        // Two of the same sign keep a space between them, so "- -5" doesn't read as C's "--".
+        const bool doubledSign = previous == Previous::Unary && previousText == text && (text == "-" || text == "+");
+        const bool tight =
+            !doubledSign && (previous == Previous::None || previous == Previous::Unary || previousText == "(" ||
+                             text == ")" || text == "," || (text == "(" && previous == Previous::Name));
 
         out += (tight ? "" : " ") + text;
 
