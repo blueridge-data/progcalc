@@ -1,4 +1,5 @@
 #include "calculator.h"
+#include "theme.h"
 
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -18,8 +19,10 @@ int main(int argc, char *argv[])
     QQuickStyle::setStyle("Material");
 
     Calculator calculator;
+    Theme theme;
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("calculator", &calculator);
+    engine.rootContext()->setContextProperty("theme", &theme);
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); },
         Qt::QueuedConnection);

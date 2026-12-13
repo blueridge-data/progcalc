@@ -6,266 +6,412 @@ import QtQuick.Layouts
 ApplicationWindow {
     id: window
 
-    readonly property string mono: "monospace"
-    readonly property var bases: [[16, "HEX"], [10, "DEC"], [8, "OCT"], [2, "BIN"]]
+    readonly property real textScale: theme.textScale
 
-    width: 640
-    height: 360
+    // Types at the cursor, over any selection. An operator on an empty entry continues from the
+    // last result, as typing one does.
+    function type(text) {
+        if (entry.text.trim() === "" && calculator.hasCommitted && /^ ?[-+*\/%&|^<>]/.test(text)) {
+            entry.text = calculator.AnsEntryForm();
+            entry.cursorPosition = entry.text.length;
+        }
+        if (entry.selectedText !== "")
+            entry.remove(entry.selectionStart, entry.selectionEnd);
+        const position = entry.cursorPosition;
+        entry.insert(position, text);
+        entry.cursorPosition = position + text.length;
+        calculator.input = entry.text;
+    }
+
+    function act(action) {
+        switch (action) {
+        case "equals":
+            calculator.Commit();
+            break;
+        case "clear":
+            calculator.Clear();
+            break;
+        case "ans":
+            type("ans");
+            break;
+        case "negate": {
+            const current = entry.text.trim() !== "" ? entry.text.trim()
+                          : calculator.hasCommitted ? calculator.AnsEntryForm() : "";
+            entry.text = current === "" ? "-" : "-(" + current + ")";
+            entry.cursorPosition = entry.text.length;
+            calculator.input = entry.text;
+            break;
+        }
+        case "backspace":
+            if (entry.selectedText !== "") {
+                entry.remove(entry.selectionStart, entry.selectionEnd);
+            } else {
+                // Operators are typed with spaces around them; they go with the operator.
+                const end = entry.cursorPosition;
+                let start = end;
+                while (start > 0 && entry.text[start - 1] === " ")
+                    --start;
+                if (start > 0)
+                    --start;
+                while (start > 0 && entry.text[start - 1] === " ")
+                    --start;
+                entry.remove(start, end);
+            }
+            calculator.input = entry.text;
+            break;
+        }
+        entry.forceActiveFocus();
+    }
+
+    width: 480
+    height: 860
+    minimumWidth: 440
+    minimumHeight: 760
     visible: true
     title: "progcalc"
-    Material.theme: Material.Dark
-    Material.accent: Material.Amber
+    color: theme.background
+
+    Material.theme: theme.light ? Material.Light : Material.Dark
+    Material.accent: theme.accent
+    Material.background: theme.background
+    Material.foreground: theme.foreground
 
     Shortcut {
-        sequence: "Ctrl+B"
+        sequence: "Alt+H"
+        onActivated: calculator.radix = 16
+    }
+    Shortcut {
+        sequence: "Alt+D"
+        onActivated: calculator.radix = 10
+    }
+    Shortcut {
+        sequence: "Alt+O"
+        onActivated: calculator.radix = 8
+    }
+    Shortcut {
+        sequence: "Alt+B"
+        onActivated: calculator.radix = 2
+    }
+    Shortcut {
+        sequence: "Alt+W"
         onActivated: calculator.CycleBits()
     }
     Shortcut {
-        sequence: "Ctrl+S"
+        sequence: "Alt+S"
         onActivated: calculator.isSigned = !calculator.isSigned
     }
     Shortcut {
-        sequence: "Ctrl+F"
+        sequence: "Alt+R"
         onActivated: calculator.ToggleReal()
     }
     Shortcut {
-        sequence: "Ctrl+Shift+C"
-        onActivated: calculator.CopyResult()
+        sequences: ["F1", "Ctrl+?", "Ctrl+/"]
+        onActivated: shortcuts.open()
     }
     Shortcut {
-        sequence: "Ctrl+Q"
-        onActivated: Qt.quit()
+        sequences: ["Ctrl+Q", "Ctrl+W"]
+        onActivated: window.close()
     }
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 16
-        spacing: 12
+        anchors.margins: 14 * window.textScale
+        spacing: 10 * window.textScale
 
-        TextField {
-            id: entry
-
-            Layout.fillWidth: true
-            focus: true
-            font.family: window.mono
-            font.pixelSize: 18
-            onTextEdited: calculator.input = text
-
-            Keys.onPressed: event => {
-                switch (event.key) {
-                case Qt.Key_Tab:
-                    calculator.CycleRadix(1);
-                    event.accepted = true;
-                    return;
-                case Qt.Key_Backtab:
-                    calculator.CycleRadix(-1);
-                    event.accepted = true;
-                    return;
-                case Qt.Key_Return:
-                case Qt.Key_Enter:
-                    calculator.Commit();
-                    event.accepted = true;
-                    return;
-                case Qt.Key_Escape:
-                    calculator.Clear();
-                    event.accepted = true;
-                    return;
-                }
-                // An operator typed on an empty entry continues from the last result. The key itself
-                // is left to the field, which types it after the result.
-                if (text.length === 0 && calculator.hasCommitted && event.text.length === 1
-                        && "+-*/%&|^<>".indexOf(event.text) >= 0) {
-                    text = calculator.AnsEntryForm();
-                    cursorPosition = text.length;
-                }
-            }
-
-            Connections {
-                target: calculator
-
-                function onInputChanged() {
-                    if (entry.text !== calculator.input)
-                        entry.text = calculator.input;
-                }
-            }
-        }
-
+        // The word: its size, signedness, and integer or floating point.
         RowLayout {
             Layout.fillWidth: true
-            spacing: 16
+            spacing: 8 * window.textScale
 
-            Label {
-                Layout.fillWidth: calculator.message !== ""
-                text: calculator.message !== "" ? calculator.message : calculator.result
-                font.family: window.mono
-                font.pixelSize: 22
-                font.italic: calculator.message !== ""
-                color: calculator.message !== "" ? Material.hintTextColor : Material.accent
-                elide: Text.ElideRight
+            SegmentedControl {
+                visible: !calculator.real
+                options: [
+                    { label: "8", value: 8, hint: "Byte  ·  Alt+W cycles" },
+                    { label: "16", value: 16, hint: "Word  ·  Alt+W cycles" },
+                    { label: "32", value: 32, hint: "Dword  ·  Alt+W cycles" },
+                    { label: "64", value: 64, hint: "Qword  ·  Alt+W cycles" }
+                ]
+                current: calculator.bits
+                onChosen: value => calculator.bits = value
             }
-            Label {
-                visible: calculator.message === "" && calculator.assignedName !== ""
-                text: "→ " + calculator.assignedName
-                font.pixelSize: 16
-                color: Material.hintTextColor
+            SegmentedControl {
+                visible: !calculator.real
+                options: [
+                    { label: "U", value: false, hint: "Unsigned  ·  Alt+S" },
+                    { label: "S", value: true, hint: "Signed (two's complement)  ·  Alt+S" }
+                ]
+                current: calculator.isSigned
+                onChosen: value => calculator.isSigned = value
             }
-            Label {
-                visible: calculator.message === "" && calculator.flags !== ""
-                text: calculator.flags
-                font.pixelSize: 16
-                color: Material.color(Material.Orange)
+            Text {
+                visible: calculator.real
+                text: "64-bit IEEE 754 double"
+                font.pixelSize: 12 * window.textScale
+                color: theme.muted
             }
             Item {
                 Layout.fillWidth: true
-                visible: calculator.message === ""
+            }
+            SegmentedControl {
+                options: [
+                    { label: "INT", value: false, hint: "Integer  ·  Alt+R" },
+                    { label: "FLOAT", value: true, hint: "Floating point  ·  Alt+R" }
+                ]
+                current: calculator.real
+                onChosen: value => {
+                    if (value !== calculator.real)
+                        calculator.ToggleReal();
+                }
+            }
+            Text {
+                text: "?"
+                font.pixelSize: 14 * window.textScale
+                font.bold: true
+                color: helpHover.hovered ? theme.foreground : theme.faint
+                leftPadding: 4 * window.textScale
+
+                HoverHandler {
+                    id: helpHover
+
+                    cursorShape: Qt.PointingHandCursor
+                }
+                TapHandler {
+                    onTapped: shortcuts.open()
+                }
+                ToolTip.visible: helpHover.hovered
+                ToolTip.text: "Shortcuts  ·  F1"
+                ToolTip.delay: 500
             }
         }
 
-        ColumnLayout {
+        // The display: the expression, and its result large beneath it.
+        Rectangle {
             Layout.fillWidth: true
-            spacing: 6
+            implicitHeight: display.implicitHeight + 24 * window.textScale
+            radius: theme.radius
+            color: theme.surface
+            border.color: entry.activeFocus ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.5) : theme.border
 
-            Repeater {
-                model: window.bases
+            TapHandler {
+                onTapped: entry.forceActiveFocus()
+            }
 
-                RowLayout {
-                    id: baseRow
+            ColumnLayout {
+                id: display
 
-                    required property var modelData
-                    readonly property int radix: modelData[0]
-                    readonly property bool active: calculator.radix === radix
+                anchors.fill: parent
+                anchors.margins: 12 * window.textScale
+                spacing: 2 * window.textScale
 
+                Item {
                     Layout.fillWidth: true
-                    spacing: 12
+                    implicitHeight: entry.implicitHeight
 
-                    Label {
-                        Layout.preferredWidth: 48
-                        Layout.alignment: Qt.AlignTop
-                        horizontalAlignment: Text.AlignHCenter
-                        padding: 3
-                        text: baseRow.modelData[1]
-                        font.family: window.mono
-                        font.pixelSize: 14
-                        font.bold: baseRow.active
-                        color: baseRow.active ? Material.background : Material.hintTextColor
-                        background: Rectangle {
-                            color: baseRow.active ? Material.accent : "transparent"
-                            radius: 3
+                    TextInput {
+                        id: entry
+
+                        anchors.fill: parent
+                        horizontalAlignment: TextInput.AlignRight
+                        clip: true
+                        focus: true
+                        font.family: "monospace"
+                        font.pixelSize: 17 * window.textScale
+                        color: theme.foreground
+                        selectionColor: theme.accent
+                        selectedTextColor: theme.accentForeground
+                        selectByMouse: true
+                        onTextEdited: calculator.input = text
+
+                        Keys.onPressed: event => {
+                            switch (event.key) {
+                            case Qt.Key_Tab:
+                                calculator.CycleRadix(1);
+                                event.accepted = true;
+                                return;
+                            case Qt.Key_Backtab:
+                                calculator.CycleRadix(-1);
+                                event.accepted = true;
+                                return;
+                            case Qt.Key_Return:
+                            case Qt.Key_Enter:
+                                calculator.Commit();
+                                event.accepted = true;
+                                return;
+                            case Qt.Key_Escape:
+                                calculator.Clear();
+                                event.accepted = true;
+                                return;
+                            }
+                            // With nothing selected there is nothing to copy from the entry, so
+                            // Ctrl+C copies the result instead.
+                            if (event.matches(StandardKey.Copy) && selectedText === "") {
+                                calculator.CopyResult();
+                                copied.restart();
+                                event.accepted = true;
+                                return;
+                            }
+                            // An operator typed on an empty entry continues from the last result.
+                            // The key itself is left to the field, which types it after the result.
+                            if (text.length === 0 && calculator.hasCommitted && event.text.length === 1
+                                    && "+-*/%&|^<>".indexOf(event.text) >= 0) {
+                                text = calculator.AnsEntryForm();
+                                cursorPosition = text.length;
+                            }
                         }
 
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                calculator.radix = baseRow.radix;
-                                entry.forceActiveFocus();
+                        Connections {
+                            target: calculator
+
+                            function onInputChanged() {
+                                if (entry.text !== calculator.input)
+                                    entry.text = calculator.input;
                             }
                         }
                     }
-                    TextEdit {
-                        // Only binary is long enough to wrap; the decimal line leaves room for its note.
-                        Layout.fillWidth: baseRow.radix !== 10
-                        readOnly: true
-                        selectByMouse: true
-                        wrapMode: TextEdit.Wrap
-                        text: baseRow.radix === 16 ? calculator.hex
-                            : baseRow.radix === 10 ? calculator.dec
-                            : baseRow.radix === 8 ? calculator.oct
-                            : calculator.bin
-                        font.family: window.mono
-                        font.pixelSize: 15
-                        color: Material.foreground
-                        selectionColor: Material.accent
-                        selectedTextColor: Material.background
+                    // Until something is typed, the expression that gave the result.
+                    Text {
+                        anchors.fill: parent
+                        horizontalAlignment: Text.AlignRight
+                        visible: entry.text === ""
+                        text: calculator.lastExpression !== "" ? calculator.lastExpression + " ="
+                                                               : "type an expression, or use the keys"
+                        elide: Text.ElideLeft
+                        font: entry.font
+                        color: theme.faint
                     }
-                    Label {
-                        visible: baseRow.radix === 10 && calculator.decNote !== ""
-                        Layout.alignment: Qt.AlignTop
-                        text: calculator.decNote
-                        font.family: window.mono
-                        font.pixelSize: 13
-                        color: Material.hintTextColor
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 52 * window.textScale
+                    horizontalAlignment: Text.AlignRight
+                    verticalAlignment: Text.AlignVCenter
+                    fontSizeMode: Text.HorizontalFit
+                    minimumPixelSize: 16 * window.textScale
+                    text: calculator.result
+                    opacity: calculator.message !== "" ? 0.35 : 1
+                    font.family: "monospace"
+                    font.pixelSize: 40 * window.textScale
+                    color: theme.foreground
+                }
+
+                // What happened: an error, or any flags, and copying.
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 22 * window.textScale
+                    spacing: 6 * window.textScale
+
+                    Text {
+                        Layout.fillWidth: true
+                        visible: calculator.message !== ""
+                        text: calculator.message
+                        font.pixelSize: 12 * window.textScale
+                        color: theme.red
+                        elide: Text.ElideRight
+                    }
+                    Pill {
+                        visible: calculator.message === "" && calculator.assignedName !== ""
+                        text: "→ " + calculator.assignedName
+                    }
+                    Pill {
+                        visible: calculator.message === "" && calculator.flags.indexOf("overflow") >= 0
+                        text: "overflow"
+                        tint: theme.red
+                    }
+                    Pill {
+                        visible: calculator.message === "" && calculator.flags.indexOf("truncated") >= 0
+                        text: "truncated"
+                        tint: theme.yellow
                     }
                     Item {
-                        visible: baseRow.radix === 10
-                        Layout.fillWidth: true
+                        Layout.fillWidth: calculator.message === ""
+                    }
+                    Text {
+                        text: copied.running ? "Copied" : "Ctrl+C to copy"
+                        font.pixelSize: 11 * window.textScale
+                        color: copied.running ? theme.green : theme.faint
+
+                        Timer {
+                            id: copied
+
+                            interval: 1200
+                        }
                     }
                 }
             }
-
-            // In real mode the panels show the double's bits; this line shows the double itself.
-            RowLayout {
-                visible: calculator.real
-                Layout.fillWidth: true
-                Layout.topMargin: 6
-                spacing: 12
-
-                Label {
-                    Layout.preferredWidth: 48
-                    horizontalAlignment: Text.AlignHCenter
-                    padding: 3
-                    text: "F64"
-                    font.family: window.mono
-                    font.pixelSize: 14
-                    color: Material.hintTextColor
-                }
-                TextEdit {
-                    readOnly: true
-                    selectByMouse: true
-                    text: calculator.f64
-                    font.family: window.mono
-                    font.pixelSize: 15
-                    color: Material.foreground
-                    selectionColor: Material.accent
-                    selectedTextColor: Material.background
-                }
-                Label {
-                    Layout.fillWidth: true
-                    text: calculator.f64Fields
-                    font.family: window.mono
-                    font.pixelSize: 13
-                    color: Material.hintTextColor
-                    elide: Text.ElideRight
-                }
-            }
         }
 
-        Item {
-            Layout.fillHeight: true
-        }
-
-        RowLayout {
+        // The value in every base; click one to type in it.
+        ColumnLayout {
             Layout.fillWidth: true
-            spacing: 4
+            spacing: 0
 
-            Button {
-                visible: !calculator.real
-                flat: true
-                focusPolicy: Qt.NoFocus
-                text: calculator.bits + "-bit"
-                onClicked: calculator.CycleBits()
+            Repeater {
+                model: calculator.real ? [] : [
+                    { label: "HEX", radix: 16 },
+                    { label: "DEC", radix: 10 },
+                    { label: "OCT", radix: 8 },
+                    { label: "BIN", radix: 2 }
+                ]
+
+                delegate: ValueRow {
+                    required property var modelData
+
+                    Layout.fillWidth: true
+                    label: modelData.label
+                    value: modelData.radix === 16 ? calculator.hex
+                         : modelData.radix === 10 ? calculator.dec
+                         : modelData.radix === 8 ? calculator.oct
+                         : calculator.bin
+                    note: modelData.radix === 10 ? calculator.decNote : ""
+                    active: calculator.radix === modelData.radix
+                    onSelected: {
+                        calculator.radix = modelData.radix;
+                        entry.forceActiveFocus();
+                    }
+                    onCopy: calculator.CopyBase(modelData.radix)
+                }
             }
-            Button {
-                visible: !calculator.real
-                flat: true
-                focusPolicy: Qt.NoFocus
-                text: calculator.isSigned ? "signed" : "unsigned"
-                onClicked: calculator.isSigned = !calculator.isSigned
-            }
-            Button {
-                flat: true
-                focusPolicy: Qt.NoFocus
-                text: calculator.real ? "real (64-bit double)" : "integer"
-                onClicked: calculator.ToggleReal()
-            }
-            Label {
+            ValueRow {
                 Layout.fillWidth: true
-                horizontalAlignment: Text.AlignRight
-                text: "Enter commit · Tab base · Ctrl+B size · Ctrl+S sign · Ctrl+F real · Ctrl+Shift+C copy · Esc clear"
-                font.pixelSize: 11
-                color: Material.hintTextColor
-                elide: Text.ElideLeft
+                visible: calculator.real
+                label: "BITS"
+                value: calculator.hex
+                selectable: false
+                onCopy: calculator.CopyBase(16)
+            }
+            ValueRow {
+                Layout.fillWidth: true
+                visible: calculator.real
+                label: "IEEE"
+                value: calculator.f64Fields
+                selectable: false
+                onCopy: calculator.CopyBase(0)
             }
         }
+
+        BitGrid {
+            objectName: "bitPad"
+            Layout.fillWidth: true
+            Layout.fillHeight: false
+        }
+
+        Keypad {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.topMargin: 4 * window.textScale
+            onTyped: text => {
+                window.type(text);
+                entry.forceActiveFocus();
+            }
+            onActed: action => window.act(action)
+        }
+    }
+
+    ShortcutsOverlay {
+        id: shortcuts
+
+        objectName: "shortcuts"
+        onClosed: entry.forceActiveFocus()
     }
 }

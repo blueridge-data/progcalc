@@ -1,10 +1,13 @@
 #include "calculator.h"
+#include "theme.h"
 
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQmlExtensionPlugin>
+#include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QTemporaryDir>
 #include <QtTest>
 
 // The QML module is built into a static library, so its plugin has to be registered by hand.
@@ -23,9 +26,13 @@ class AppTests : public QObject
     // Fails on any QML warning, so a type or property missing from Qt 6.4 shows up here.
     void MainWindowLoadsCleanly()
     {
+        // A theme of its own, not the desktop's: no colors.toml, so the built-in palette.
+        QTemporaryDir themeDirectory;
+        Theme theme(nullptr, themeDirectory.path(), {}, {}, false);
         Calculator calculator;
         QQmlApplicationEngine engine;
         engine.rootContext()->setContextProperty("calculator", &calculator);
+        engine.rootContext()->setContextProperty("theme", &theme);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlApplicationEngine::warnings, this,
                 [&warnings](const QList<QQmlError> &list) { warnings += list; });
@@ -39,6 +46,17 @@ class AppTests : public QObject
         calculator.SetInput("1 +");
         calculator.ToggleReal();
         calculator.SetInput("1/3");
+        QObject *bitPad = engine.rootObjects().value(0)->findChild<QObject *>("bitPad");
+        QVERIFY(bitPad);
+        bitPad->setProperty("hoveredBit", 63);
+        bitPad->setProperty("selectionHigh", 62);
+        bitPad->setProperty("selectionLow", 52);
+        calculator.SetInput("2.5");
+
+        QObject *shortcuts = engine.rootObjects().value(0)->findChild<QObject *>("shortcuts");
+        QVERIFY(shortcuts);
+        QMetaObject::invokeMethod(shortcuts, "open");
+        QTest::qWait(20);
 
         for (const QQmlError &warning : warnings)
         {
@@ -57,9 +75,12 @@ class AppTests : public QObject
             QSKIP("Set PROGCALC_SCREENSHOTS to a directory to save screenshots");
         }
 
+        // The desktop's own theme, so the screenshots look as the app will.
+        Theme theme;
         Calculator calculator;
         QQmlApplicationEngine engine;
         engine.rootContext()->setContextProperty("calculator", &calculator);
+        engine.rootContext()->setContextProperty("theme", &theme);
         engine.load(QUrl("qrc:/Progcalc/Main.qml"));
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
         QVERIFY(window);
@@ -72,6 +93,26 @@ class AppTests : public QObject
 
         calculator.SetInput("field(0xDEADBEEF, 15, 8) << 4");
         save("result");
+
+        calculator.Commit();
+        calculator.SetRadix(16);
+        save("committed-hex");
+
+        QObject *bitPad = engine.rootObjects().value(0)->findChild<QObject *>("bitPad");
+        QVERIFY(bitPad);
+        bitPad->setProperty("hoveredBit", 7);
+        save("bit-hover");
+        bitPad->setProperty("hoveredBit", -1);
+        bitPad->setProperty("selectionHigh", 11);
+        bitPad->setProperty("selectionLow", 4);
+        save("bit-selection");
+        calculator.SetBits(64);
+        calculator.SetInput("-1");
+        bitPad->setProperty("selectionHigh", 63);
+        bitPad->setProperty("selectionLow", 0);
+        save("bit-selection-64");
+        calculator.SetBits(32);
+        QMetaObject::invokeMethod(bitPad, "clearSelection");
 
         calculator.SetBits(8);
         calculator.SetSigned(true);
@@ -86,9 +127,183 @@ class AppTests : public QObject
         calculator.SetInput("-1");
         save("64-bit");
 
+        calculator.SetRadix(10);
         calculator.ToggleReal();
         calculator.SetInput("(1/255)*45");
         save("real");
+
+        QMetaObject::invokeMethod(engine.rootObjects().value(0)->findChild<QObject *>("shortcuts"), "open");
+        // Past the overlay's opening animation.
+        QTest::qWait(400);
+        save("shortcuts");
+    }
+
+    // Hovering or selecting changes the details line under the bits; the bits must not move.
+    void BitPadStaysPutWhileHovered()
+    {
+        QTemporaryDir themeDirectory;
+        Theme theme(nullptr, themeDirectory.path(), {}, {}, false);
+        Calculator calculator;
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("calculator", &calculator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.load(QUrl("qrc:/Progcalc/Main.qml"));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *pad = window->findChild<QQuickItem *>("bitPad");
+        auto *cells = window->findChild<QQuickItem *>("cellArea");
+        QVERIFY(pad && cells);
+
+        const auto position = [&] { return cells->mapToScene(QPointF(0, 0)); };
+        QTest::qWait(50);
+        const QPointF resting = position();
+        const qreal width = pad->width();
+        for (const auto &[hovered, high, low] : {std::tuple{7, -1, -1}, std::tuple{-1, 11, 4}, std::tuple{31, -1, -1}})
+        {
+            pad->setProperty("hoveredBit", hovered);
+            pad->setProperty("selectionHigh", high);
+            pad->setProperty("selectionLow", low);
+            for (int frame = 0; frame < 10; ++frame)
+            {
+                QTest::qWait(20);
+                QCOMPARE(position(), resting);
+                QCOMPARE(pad->width(), width);
+            }
+        }
+    }
+
+    void FlippingABitRewritesTheEntry()
+    {
+        Calculator calculator;
+        calculator.SetRadix(16);
+        calculator.SetInput("0xF0");
+        calculator.FlipBit(0);
+        QCOMPARE(calculator.Input(), QString("F1"));
+        QCOMPARE(calculator.Hex(), QString("0x0000_00F1"));
+        // Outside the word, nothing changes.
+        calculator.FlipBit(32);
+        QCOMPARE(calculator.Input(), QString("F1"));
+
+        calculator.SetRadix(10);
+        calculator.SetSigned(true);
+        calculator.SetInput("0");
+        calculator.FlipBit(31);
+        QCOMPARE(calculator.Input(), QString("-2147483648"));
+
+        // In real mode the bits are the double's: flipping the sign negates it.
+        calculator.ToggleReal();
+        calculator.SetInput("1.5");
+        calculator.FlipBit(63);
+        QCOMPARE(calculator.Input(), QString("-1.5"));
+    }
+
+    void BitRangesReadAsNumbers()
+    {
+        Calculator calculator;
+        calculator.SetInput("0xBE0");
+        const QVariantMap field = calculator.BitRange(11, 4);
+        QCOMPARE(field.value("width").toInt(), 8);
+        QCOMPARE(field.value("hex").toString(), QString("0xBE"));
+        QCOMPARE(field.value("dec").toString(), QString("190"));
+        QCOMPARE(field.value("signed").toString(), QString("-66"));
+        QCOMPARE(field.value("oct").toString(), QString("0o276"));
+        QCOMPARE(field.value("ones").toInt(), 6);
+        QCOMPARE(field.value("mask").toString(), QString("0x0000_0FF0"));
+
+        const QVariantMap bit = calculator.BitRange(31, 31);
+        QCOMPARE(bit.value("weightHex").toString(), QString("0x80000000"));
+        QCOMPARE(bit.value("weightDec").toString(), QString("2,147,483,648"));
+        QCOMPARE(bit.value("byte").toInt(), 3);
+        QCOMPARE(bit.value("byteValue").toString(), QString("0x00"));
+        QCOMPARE(calculator.BitRange(7, 7).value("byteValue").toString(), QString("0xE0"));
+        QVERIFY(bit.value("signed").toString().isEmpty());
+
+        // Outside the word there is nothing to read.
+        QVERIFY(calculator.BitRange(32, 0).isEmpty());
+        QVERIFY(calculator.BitRange(3, 4).isEmpty());
+
+        // The whole 64-bit word, whose mask can't be made by shifting.
+        calculator.SetBits(64);
+        QCOMPARE(calculator.BitRange(63, 0).value("mask").toString(), QString("0xFFFF_FFFF_FFFF_FFFF"));
+    }
+
+    void BitRangesChange()
+    {
+        Calculator calculator;
+        calculator.SetRadix(16);
+        calculator.SetInput("BE0");
+        calculator.ChangeBits(7, 4, "set");
+        QCOMPARE(calculator.Input(), QString("BF0"));
+        calculator.ChangeBits(11, 8, "clear");
+        QCOMPARE(calculator.Input(), QString("F0"));
+        calculator.ChangeBits(7, 0, "invert");
+        QCOMPARE(calculator.Input(), QString("F"));
+        calculator.SetInput("BE0");
+        calculator.ChangeBits(11, 4, "extract");
+        QCOMPARE(calculator.Input(), QString("BE"));
+
+        // In real mode the run is of the double's bits: clearing the sign makes it positive.
+        calculator.SetRadix(10);
+        calculator.ToggleReal();
+        calculator.SetInput("-2.5");
+        calculator.ChangeBits(63, 63, "clear");
+        QCOMPARE(calculator.Input(), QString("2.5"));
+    }
+
+    void CommitKeepsTheExpressionUntilTheNext()
+    {
+        Calculator calculator;
+        calculator.SetInput("1 + 2");
+        calculator.Commit();
+        QCOMPARE(calculator.LastExpression(), QString("1 + 2"));
+        calculator.SetInput("4");
+        QCOMPARE(calculator.LastExpression(), QString("1 + 2"));
+        calculator.SetInput("");
+        calculator.Clear();
+        QCOMPARE(calculator.LastExpression(), QString());
+    }
+
+    void ThemeReadsOmarchyColors()
+    {
+        QTemporaryDir directory;
+        QVERIFY(QDir().mkpath(directory.path() + "/theme"));
+        QFile colors(directory.path() + "/theme/colors.toml");
+        QVERIFY(colors.open(QIODevice::WriteOnly));
+        colors.write(
+            "accent = \"#81a1c1\"\nbackground = #2e3440 # Nord\nforeground = '#d8dee9'\ncolor1 = \"#bf616a\"\n");
+        colors.close();
+
+        Theme theme(nullptr, directory.path(), {}, {}, false);
+        QCOMPARE(theme.Accent(), QColor("#81a1c1"));
+        QCOMPARE(theme.Background(), QColor("#2e3440"));
+        QCOMPARE(theme.Foreground(), QColor("#d8dee9"));
+        // color1 stands in for red in older themes.
+        QCOMPARE(theme.Red(), QColor("#bf616a"));
+        QVERIFY(!theme.Light());
+    }
+
+    void ThemeWithoutOmarchyUsesTheBuiltInPalette()
+    {
+        QTemporaryDir directory;
+        Theme theme(nullptr, directory.path(), {}, {}, false);
+        QVERIFY(!theme.Light());
+        QCOMPARE(theme.Accent(), QColor("#e95420"));
+        QCOMPARE(theme.Radius(), 0);
+        QCOMPARE(theme.TextScale(), 1.0);
+    }
+
+    void ThemeDecidesLightFromTheBackground()
+    {
+        QTemporaryDir directory;
+        QVERIFY(QDir().mkpath(directory.path() + "/theme"));
+        QFile colors(directory.path() + "/theme/colors.toml");
+        QVERIFY(colors.open(QIODevice::WriteOnly));
+        colors.write("background = \"#fafafa\"\nforeground = \"#202020\"\n");
+        colors.close();
+
+        Theme theme(nullptr, directory.path(), {}, {}, false);
+        QVERIFY(theme.Light());
     }
 
     void ResultUpdatesAsYouType()

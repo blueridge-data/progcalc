@@ -8,7 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # 6.4 is Ubuntu 24.04's Qt, the oldest progcalc supports.
-find_package(Qt6 6.4 REQUIRED COMPONENTS Gui Qml Quick QuickControls2 Test)
+find_package(Qt6 6.4 REQUIRED COMPONENTS DBus Gui Qml Quick QuickControls2 Test)
 qt_standard_project_setup()
 
 add_compile_options(-Wall -Wextra -Wpedantic)
@@ -26,18 +26,32 @@ target_include_directories(progcalc_engine PUBLIC engine)
 
 # The window, as a library so the tests load the same QML the app does.
 # The app and the tests link it together with its plugin, progcalc_uiplugin.
-qt_add_library(progcalc_ui STATIC app/calculator.cpp app/calculator.h)
-# Served from the module root, so the QML lives at qrc:/Progcalc/Main.qml with no extra folder.
-set_source_files_properties(app/Main.qml PROPERTIES QT_RESOURCE_ALIAS Main.qml)
+qt_add_library(progcalc_ui STATIC app/calculator.cpp app/calculator.h app/theme.cpp app/theme.h)
+set(PROGCALC_QML
+    app/Main.qml
+    app/BitGrid.qml
+    app/CopyButton.qml
+    app/KeyButton.qml
+    app/Keypad.qml
+    app/Pill.qml
+    app/SegmentedControl.qml
+    app/ShortcutsOverlay.qml
+    app/ValueRow.qml
+)
+# Served from the module root, so the window is qrc:/Progcalc/Main.qml with its components beside it.
+foreach(file IN LISTS PROGCALC_QML)
+    get_filename_component(name ${file} NAME)
+    set_source_files_properties(${file} PROPERTIES QT_RESOURCE_ALIAS ${name})
+endforeach()
 qt_add_qml_module(progcalc_ui
     URI Progcalc
     VERSION 1.0
     RESOURCE_PREFIX /
     OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/Progcalc
-    QML_FILES app/Main.qml
+    QML_FILES ${PROGCALC_QML}
 )
 target_include_directories(progcalc_ui PUBLIC app)
-target_link_libraries(progcalc_ui PUBLIC Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 progcalc_engine)
+target_link_libraries(progcalc_ui PUBLIC Qt6::DBus Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 progcalc_engine)
 
 qt_add_executable(progcalc app/main.cpp)
 target_link_libraries(progcalc PRIVATE progcalc_ui progcalc_uiplugin)

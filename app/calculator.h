@@ -4,6 +4,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QVariantMap>
 
 // The calculator's state for the window: the entry, the mode, and everything the window shows.
 // The engine does the work; this keeps the state between keystrokes and formats the result.
@@ -30,6 +31,10 @@ class Calculator : public QObject
     Q_PROPERTY(QString f64 READ F64 NOTIFY DisplayChanged)
     Q_PROPERTY(QString f64Fields READ F64Fields NOTIFY DisplayChanged)
     Q_PROPERTY(bool hasCommitted READ HasCommitted NOTIFY DisplayChanged)
+    // The shown bits, most significant first, one character per bit of the word.
+    Q_PROPERTY(QString bitString READ BitString NOTIFY DisplayChanged)
+    // The last committed expression, shown above its result until the next one.
+    Q_PROPERTY(QString lastExpression READ LastExpression NOTIFY DisplayChanged)
 
   public:
     explicit Calculator(QObject *parent = nullptr);
@@ -58,6 +63,8 @@ class Calculator : public QObject
     QString F64() const;
     QString F64Fields() const;
     bool HasCommitted() const;
+    QString BitString() const;
+    QString LastExpression() const;
 
     // Commits the entry's result as ans (and to its variable, for "name = ...") and clears it.
     Q_INVOKABLE void Commit();
@@ -73,6 +80,20 @@ class Calculator : public QObject
     // The shown result with a C-style prefix, as copied; in real mode, the double.
     Q_INVOKABLE QString CopyText() const;
     Q_INVOKABLE void CopyResult() const;
+    // Copies the shown value in one base (16, 10, 8 or 2) with its C-style prefix, or in real mode
+    // with radix 0, the double. Returns what was copied.
+    Q_INVOKABLE QString CopyBase(int radix) const;
+    // Flips one bit of the shown value (bit 0 is the least significant) and replaces the entry with
+    // the result, written in the input base.
+    Q_INVOKABLE void FlipBit(int bit);
+    // A run of bits of the shown value, from high down to low inclusive, read as a number on its
+    // own: its width, value in each base and as signed, how many ones, the mask that selects it,
+    // and for a single bit its weight and the byte it is in.
+    Q_INVOKABLE QVariantMap BitRange(int high, int low) const;
+    // Sets, clears or inverts a run of bits, or keeps only the run, shifted down ("extract"); the
+    // entry becomes the result, written in the input base.
+    Q_INVOKABLE void ChangeBits(int high, int low, const QString &how);
+    Q_INVOKABLE void Copy(const QString &text) const;
 
   signals:
     void InputChanged();
@@ -101,6 +122,7 @@ class Calculator : public QObject
     progcalc::Variables variables_;
     progcalc::Value ans_ = uint64_t{0};
     bool hasCommitted_ = false;
+    QString lastExpression_;
 
     // The entry's value, to commit; and the bits shown, which stay the last valid ones while the
     // entry doesn't parse.

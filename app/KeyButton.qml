@@ -1,0 +1,67 @@
+import QtQuick
+
+// One key of the keypad. Keys never take focus, so typing always goes to the entry.
+Rectangle {
+    id: key
+
+    property string label
+    // A second, smaller line: the C operator behind a named key ("AND" types "&").
+    property string hint: ""
+    // digit, operator, function, action or equals: how strongly the key is drawn.
+    property string kind: "digit"
+    property bool available: true
+
+    signal activated
+
+    radius: Math.min(6, theme.radius)
+    opacity: available ? 1 : 0.3
+    color: {
+        const base = kind === "equals" ? theme.accent
+                   : kind === "digit" ? Qt.lighter(theme.surface, theme.light ? 1.0 : 1.18)
+                   : theme.surface;
+        if (!available)
+            return base;
+        if (tap.pressed)
+            return Qt.darker(base, 1.25);
+        return hover.hovered ? Qt.lighter(base, theme.light ? 0.94 : 1.25) : base;
+    }
+    border.color: kind === "equals" ? "transparent" : theme.border
+    border.width: theme.light ? 1 : 0
+
+    Column {
+        anchors.centerIn: parent
+
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: key.label
+            font.family: key.kind === "digit" ? "monospace" : ""
+            font.pixelSize: (key.kind === "digit" ? 18 : key.kind === "function" ? 13 : 15) * theme.textScale
+            font.bold: key.kind === "equals"
+            color: key.kind === "equals" ? theme.accentForeground
+                 : key.kind === "operator" ? theme.accent
+                 : key.kind === "function" || key.kind === "action" ? theme.muted
+                 : theme.foreground
+        }
+        Text {
+            visible: key.hint !== ""
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: key.hint
+            font.family: "monospace"
+            font.pixelSize: 10 * theme.textScale
+            color: theme.faint
+        }
+    }
+
+    HoverHandler {
+        id: hover
+
+        enabled: key.available
+        cursorShape: Qt.PointingHandCursor
+    }
+    TapHandler {
+        id: tap
+
+        enabled: key.available
+        onTapped: key.activated()
+    }
+}

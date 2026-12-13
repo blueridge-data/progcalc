@@ -187,6 +187,7 @@ void Calculator::Commit()
     }
     ans_ = value_;
     hasCommitted_ = true;
+    lastExpression_ = input_.trimmed();
     SetInput("");
 }
 
@@ -196,6 +197,7 @@ void Calculator::Clear()
     {
         ans_ = uint64_t{0};
         hasCommitted_ = false;
+        lastExpression_.clear();
         Update();
         return;
     }
@@ -337,4 +339,99 @@ void Calculator::Update()
         flags_ = {};
     }
     emit DisplayChanged();
+}
+
+QString Calculator::BitString() const
+{
+    QString bits;
+    for (int bit = bits_ - 1; bit >= 0; --bit)
+    {
+        bits += ((shown_ >> bit) & 1) != 0 ? '1' : '0';
+    }
+    return bits;
+}
+
+QString Calculator::CopyBase(int radix) const
+{
+    const QString text = radix == 0 ? FromStd(progcalc::FormatDouble(progcalc::DoubleOf(shown_)))
+                                    : FromStd(progcalc::CopyForm(shown_, radix, bits_, isSigned_));
+    QGuiApplication::clipboard()->setText(text);
+    return text;
+}
+
+QString Calculator::LastExpression() const
+{
+    return lastExpression_;
+}
+
+void Calculator::FlipBit(int bit)
+{
+    if (bit < 0 || bit >= bits_)
+    {
+        return;
+    }
+    const uint64_t flipped = shown_ ^ (uint64_t{1} << bit);
+    SetInput(real_ ? FromStd(progcalc::RealEntryForm(progcalc::DoubleOf(flipped)))
+                   : FromStd(progcalc::EntryForm(flipped, radix_, bits_, isSigned_)));
+}
+
+QVariantMap Calculator::BitRange(int high, int low) const
+{
+    if (low < 0 || high < low || high >= bits_)
+    {
+        return {};
+    }
+    const int width = high - low + 1;
+    const uint64_t field = progcalc::MaskToWidth(shown_ >> low, width);
+    const uint64_t mask = progcalc::MaskToWidth(~uint64_t{0}, width) << low;
+    const auto weight = uint64_t{1} << low;
+    int ones = 0;
+    for (uint64_t rest = field; rest != 0; rest &= rest - 1)
+    {
+        ++ones;
+    }
+    return {
+        {"width", width},
+        {"hex", FromStd(progcalc::CopyForm(field, 16, width, false))},
+        {"dec", FromStd(progcalc::DecPanel(field, width, false))},
+        // A one-bit field has no sign worth showing.
+        {"signed", width > 1 ? FromStd(progcalc::DecPanel(field, width, true)) : QString()},
+        {"oct", FromStd(progcalc::CopyForm(field, 8, width, false))},
+        {"ones", ones},
+        {"mask", FromStd(progcalc::HexPanel(mask, bits_))},
+        {"weightDec", FromStd(progcalc::DecPanel(weight, 64, false))},
+        {"weightHex", FromStd(progcalc::CopyForm(weight, 16, 64, false))},
+        // The byte the lowest bit is in: which one, and what it holds.
+        {"byte", low / 8},
+        {"byteValue",
+         QString("0x%1").arg((shown_ >> (low / 8 * 8)) & 0xFF, 2, 16, QChar('0')).toUpper().replace("0X", "0x")},
+    };
+}
+
+void Calculator::ChangeBits(int high, int low, const QString &how)
+{
+    if (low < 0 || high < low || high >= bits_)
+    {
+        return;
+    }
+    const int width = high - low + 1;
+    const uint64_t mask = progcalc::MaskToWidth(~uint64_t{0}, width) << low;
+    if (how == "extract")
+    {
+        // A field is a plain number, in either mode.
+        const uint64_t field = progcalc::MaskToWidth(shown_ >> low, width);
+        SetInput(FromStd(progcalc::EntryForm(field, radix_, real_ ? 64 : bits_, real_ ? false : isSigned_)));
+        return;
+    }
+    const uint64_t changed = how == "set"      ? shown_ | mask
+                             : how == "clear"  ? shown_ & ~mask
+                             : how == "invert" ? shown_ ^ mask
+                                               : shown_;
+    SetInput(real_ ? FromStd(progcalc::RealEntryForm(progcalc::DoubleOf(changed)))
+                   : FromStd(progcalc::EntryForm(changed, radix_, bits_, isSigned_)));
+}
+
+void Calculator::Copy(const QString &text) const
+{
+    QGuiApplication::clipboard()->setText(text);
 }
