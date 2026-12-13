@@ -13,7 +13,9 @@
 //
 // On Omarchy, the palette comes from the current theme's colors.toml and the rounding from
 // Hyprland. Elsewhere, such as GNOME on Ubuntu, a built-in palette follows the desktop's light or
-// dark preference. The text size follows GNOME's text scaling factor, which Omarchy also sets.
+// dark preference and Ubuntu's accent color, and ~/.config/progcalc/colors.toml, in Omarchy's
+// format, overrides any of its colors. The text size follows GNOME's text scaling factor, which
+// Omarchy also sets.
 class Theme : public QObject
 {
     Q_OBJECT
@@ -40,12 +42,15 @@ class Theme : public QObject
     {
         QHash<QString, QColor> colors;
         bool light = false;
+        // Whether the file says light or dark, by a mode or a background; if not, the desktop does.
+        bool hasMode = false;
     };
 
-    // Tests pass a temp theme directory, a fake hyprctl and their own event socket, and leave the
-    // desktop's settings out.
+    // Tests pass a temp theme directory, a fake hyprctl and their own event socket, leave the
+    // desktop's settings out, and pass their own colors file, or none.
     explicit Theme(QObject *parent = nullptr, const QString &themeDirectory = {}, const QString &hyprctl = {},
-                   const QString &hyprlandEvents = {}, bool followDesktopSettings = true);
+                   const QString &hyprlandEvents = {}, bool followDesktopSettings = true,
+                   const QString &userColors = {});
     ~Theme() override;
 
     QColor Accent() const;
@@ -71,6 +76,9 @@ class Theme : public QObject
     // Every `key = "#rrggbb"` in a colors.toml, quoted or bare, with or without a trailing comment,
     // and whether the theme is light, decided the way Omarchy decides it.
     static Palette ReadThemeColors(const QString &path);
+    // The accent of an Ubuntu Yaru theme, by GNOME's theme name ("Yaru-blue-dark"); invalid for
+    // a theme that isn't Yaru's.
+    static QColor YaruAccent(const QString &themeName);
 
   signals:
     void Changed();
@@ -86,9 +94,15 @@ class Theme : public QObject
     void ApplyDesktopSetting(const QString &group, const QString &key, const QVariant &value);
 
     QString directory_;
+    QString userColors_;
     QHash<QString, QColor> colors_;
     bool hasOmarchyTheme_ = false;
     bool light_ = false;
+    // Whether light or dark is the desktop's to say: without Omarchy, and with no colors file that
+    // says.
+    bool followsDesktopLight_ = true;
+    // Ubuntu's accent, from its Yaru theme; invalid when it isn't known.
+    QColor desktopAccent_;
     bool desktopPrefersLight_ = false;
     double textScale_ = 1.0;
 

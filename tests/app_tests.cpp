@@ -1278,6 +1278,86 @@ class AppTests : public QObject
         QCOMPARE(theme.TextScale(), 1.0);
     }
 
+    void ThemeFollowsUbuntusAccent()
+    {
+        QCOMPARE(Theme::YaruAccent("Yaru"), QColor("#e95420"));
+        QCOMPARE(Theme::YaruAccent("Yaru-dark"), QColor("#e95420"));
+        QCOMPARE(Theme::YaruAccent("Yaru-blue"), QColor("#0073e5"));
+        QCOMPARE(Theme::YaruAccent("Yaru-prussiangreen-dark"), QColor("#308280"));
+        QVERIFY(!Theme::YaruAccent("Adwaita-dark").isValid());
+        QVERIFY(!Theme::YaruAccent("Yaru-nonesuch").isValid());
+
+        // Without Omarchy, the accent follows GNOME's theme as it changes.
+        QTemporaryDir directory;
+        Theme theme(nullptr, directory.path(), {}, {}, false);
+        const auto setting = [&theme](const char *group, const char *key, const QVariant &value) {
+            QMetaObject::invokeMethod(&theme, "OnSettingChanged", Q_ARG(QString, group), Q_ARG(QString, key),
+                                      Q_ARG(QDBusVariant, QDBusVariant(value)));
+        };
+        setting("org.gnome.desktop.interface", "gtk-theme", "Yaru-purple-dark");
+        QCOMPARE(theme.Accent(), QColor("#7764d8"));
+        setting("org.gnome.desktop.interface", "gtk-theme", "Adwaita");
+        QCOMPARE(theme.Accent(), QColor("#e95420"));
+
+        // Omarchy's theme keeps its own.
+        QTemporaryDir omarchy;
+        QVERIFY(QDir().mkpath(omarchy.path() + "/theme"));
+        QFile colors(omarchy.path() + "/theme/colors.toml");
+        QVERIFY(colors.open(QIODevice::WriteOnly));
+        colors.write("accent = \"#81a1c1\"\nbackground = \"#2e3440\"\n");
+        colors.close();
+        Theme themed(nullptr, omarchy.path(), {}, {}, false);
+        QMetaObject::invokeMethod(&themed, "OnSettingChanged", Q_ARG(QString, "org.gnome.desktop.interface"),
+                                  Q_ARG(QString, "gtk-theme"), Q_ARG(QDBusVariant, QDBusVariant("Yaru-red")));
+        QCOMPARE(themed.Accent(), QColor("#81a1c1"));
+    }
+
+    void ThemeTakesTheUsersColors()
+    {
+        QTemporaryDir directory;
+        const QString path = directory.path() + "/config/progcalc/colors.toml";
+        const auto write = [&path](const QByteArray &text) {
+            QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(text);
+        };
+        const auto setting = [](Theme &theme, const char *group, const char *key, const QVariant &value) {
+            QMetaObject::invokeMethod(&theme, "OnSettingChanged", Q_ARG(QString, group), Q_ARG(QString, key),
+                                      Q_ARG(QDBusVariant, QDBusVariant(value)));
+        };
+
+        // Made while progcalc runs, it is taken up; its colors win over Ubuntu's accent.
+        Theme theme(nullptr, directory.path() + "/omarchy", {}, {}, false, path);
+        setting(theme, "org.gnome.desktop.interface", "gtk-theme", "Yaru-blue-dark");
+        QCOMPARE(theme.Accent(), QColor("#0073e5"));
+        write("accent = \"#a3be8c\"\nbackground = \"#fafafa\"\nforeground = \"#202020\"\n");
+        QTRY_COMPARE(theme.Accent(), QColor("#a3be8c"));
+        QCOMPARE(theme.Background(), QColor("#fafafa"));
+        // Its background says light, whatever the desktop prefers.
+        QVERIFY(theme.Light());
+        setting(theme, "org.freedesktop.appearance", "color-scheme", 1u);
+        QVERIFY(theme.Light());
+
+        // A file of only an accent leaves the rest, and light or dark, to the desktop.
+        write("accent = \"#bf616a\"\n");
+        QTRY_COMPARE(theme.Accent(), QColor("#bf616a"));
+        QVERIFY(!theme.Light());
+        QCOMPARE(theme.Background(), QColor("#242424"));
+        setting(theme, "org.freedesktop.appearance", "color-scheme", 0u);
+        QVERIFY(theme.Light());
+
+        // Omarchy's theme wins over it.
+        QVERIFY(QDir().mkpath(directory.path() + "/omarchy/theme"));
+        QFile colors(directory.path() + "/omarchy/theme/colors.toml");
+        QVERIFY(colors.open(QIODevice::WriteOnly));
+        colors.write("accent = \"#81a1c1\"\nbackground = \"#2e3440\"\n");
+        colors.close();
+        Theme themed(nullptr, directory.path() + "/omarchy", {}, {}, false, path);
+        QCOMPARE(themed.Accent(), QColor("#81a1c1"));
+        QVERIFY(!themed.Light());
+    }
+
     void ThemeDecidesLightFromTheBackground()
     {
         QTemporaryDir directory;

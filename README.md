@@ -6,6 +6,26 @@ fields of a register, a value can be pinned and compared against, and history an
 
 It runs on Omarchy (Arch, current Qt), Ubuntu 24.04 (Qt 6.4) and Ubuntu 22.04 (Qt 6.2, the oldest supported).
 
+## Colors
+
+On Omarchy, progcalc follows the current Omarchy theme, live. Elsewhere, such as GNOME on Ubuntu, it uses neutral greys
+in the desktop's light or dark, with Ubuntu's accent color from Settings → Appearance.
+
+To pick the colors yourself there, put a `colors.toml` in Omarchy's format in `~/.config/progcalc/`. Any of its colors
+win, and the rest stay as they were; it is taken up as soon as it is saved. Copying an Omarchy theme's file works:
+
+```toml
+accent = "#81a1c1"
+background = "#2e3440"
+foreground = "#d8dee9"
+red = "#bf616a"
+yellow = "#ebcb8b"
+green = "#a3be8c"
+```
+
+Its `mode = "light"` or `"dark"`, or failing that its background, says light or dark; without either, the desktop
+does. On Omarchy the file is not used.
+
 ## Building
 
 Everything builds and runs its tests in Docker toolchain containers, so the only thing the host needs is Docker. The

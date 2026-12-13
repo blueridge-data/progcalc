@@ -25,7 +25,8 @@ const QString PORTAL_SETTINGS = "org.freedesktop.portal.Settings";
 const QString APPEARANCE = "org.freedesktop.appearance";
 const QString GNOME_INTERFACE = "org.gnome.desktop.interface";
 
-// Without Omarchy: neutral surfaces in the desktop's light or dark, and Ubuntu's orange.
+// Without Omarchy: neutral surfaces in the desktop's light or dark, and Ubuntu's orange, for when
+// Ubuntu's own accent isn't known.
 const QHash<QString, QColor> &DarkFallback()
 {
     static const QHash<QString, QColor> colors{
@@ -80,10 +81,21 @@ QColor Mix(const QColor &from, const QColor &to, double share)
 } // namespace
 
 Theme::Theme(QObject *parent, const QString &themeDirectory, const QString &hyprctl, const QString &hyprlandEvents,
-             bool followDesktopSettings)
+             bool followDesktopSettings, const QString &userColors)
     : QObject(parent),
       directory_(themeDirectory.isEmpty() ? QDir::homePath() + "/.local/state/omarchy/current" : themeDirectory)
 {
+    // The user's own colors, where the desktop keeps settings. Tests, which give a theme
+    // directory, give their own file or none, so the real one is never read.
+    if (!userColors.isEmpty())
+    {
+        userColors_ = userColors;
+    }
+    else if (themeDirectory.isEmpty())
+    {
+        userColors_ = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/progcalc/colors.toml";
+    }
+
     debounce_.setSingleShot(true);
     debounce_.setInterval(80);
     connect(&watcher_, &QFileSystemWatcher::directoryChanged, this, [this] { debounce_.start(); });
@@ -157,6 +169,8 @@ Theme::Theme(QObject *parent, const QString &themeDirectory, const QString &hypr
                                               SLOT(OnSettingChanged(QString, QString, QDBusVariant)));
         ReadDesktopSetting(APPEARANCE, "color-scheme");
         ReadDesktopSetting(GNOME_INTERFACE, "text-scaling-factor");
+        // Ubuntu keeps its accent in the theme's name.
+        ReadDesktopSetting(GNOME_INTERFACE, "gtk-theme");
     }
 
     RefreshRounding();
@@ -198,7 +212,7 @@ QColor Theme::Foreground() const
 
 QColor Theme::Surface() const
 {
-    if (hasOmarchyTheme_ && colors_.contains("lighter_background") && !light_)
+    if (colors_.contains("lighter_background") && !light_)
     {
         return colors_.value("lighter_background");
     }
@@ -318,7 +332,34 @@ Theme::Palette Theme::ReadThemeColors(const QString &path)
         mode = background.red() + background.green() + background.blue() > 382 ? "light" : "dark";
     }
     palette.light = mode == "light";
+    palette.hasMode = !mode.isEmpty();
     return palette;
+}
+
+QColor Theme::YaruAccent(const QString &themeName)
+{
+    // Yaru's accent colors, as Ubuntu's Settings offers them since 22.04.
+    static const QHash<QString, QColor> accents{
+        {"", QColor("#e95420")},      {"bark", QColor("#787859")},     {"sage", QColor("#657b69")},
+        {"olive", QColor("#4b8501")}, {"viridian", QColor("#03875b")}, {"prussiangreen", QColor("#308280")},
+        {"blue", QColor("#0073e5")},  {"purple", QColor("#7764d8")},   {"magenta", QColor("#b34cb3")},
+        {"red", QColor("#da3450")},
+    };
+    if (!themeName.startsWith("Yaru"))
+    {
+        return {};
+    }
+    // Yaru, Yaru-dark, Yaru-blue or Yaru-blue-dark.
+    QString accent = themeName.mid(4);
+    if (accent.endsWith("-dark"))
+    {
+        accent.chop(5);
+    }
+    if (accent.startsWith('-'))
+    {
+        accent.remove(0, 1);
+    }
+    return accents.value(accent);
 }
 
 void Theme::OnSettingChanged(const QString &group, const QString &key, const QDBusVariant &value)
@@ -331,6 +372,10 @@ QColor Theme::Color(const QString &key) const
     if (const auto color = colors_.constFind(key); color != colors_.constEnd())
     {
         return *color;
+    }
+    if (key == "accent" && !hasOmarchyTheme_ && desktopAccent_.isValid())
+    {
+        return desktopAccent_;
     }
     const auto &fallback = light_ ? LightFallback() : DarkFallback();
     return fallback.value(key, fallback.value("foreground"));
@@ -354,6 +399,17 @@ void Theme::ReloadTheme()
     }
     QStringList candidates{ancestor, QFileInfo(ancestor).absolutePath(), directory_, directory_ + "/theme",
                            directory_ + "/theme/colors.toml"};
+    // The user's colors file and its folder, or the nearest folder there is, for when it's made.
+    if (!userColors_.isEmpty())
+    {
+        QString folder = QFileInfo(userColors_).absolutePath();
+        candidates << userColors_ << folder;
+        while (!QFileInfo::exists(folder) && folder != "/")
+        {
+            folder = QFileInfo(folder).absolutePath();
+        }
+        candidates << folder;
+    }
     candidates.removeDuplicates();
     for (const QString &path : candidates)
     {
@@ -363,9 +419,15 @@ void Theme::ReloadTheme()
         }
     }
 
-    const Palette palette = ReadThemeColors(directory_ + "/theme/colors.toml");
+    // Omarchy's theme, as it is; without it, the user's colors file over the built-in palette.
+    Palette palette = ReadThemeColors(directory_ + "/theme/colors.toml");
     const bool hasTheme = !palette.colors.isEmpty();
-    const bool light = hasTheme ? palette.light : desktopPrefersLight_;
+    if (!hasTheme && !userColors_.isEmpty())
+    {
+        palette = ReadThemeColors(userColors_);
+    }
+    followsDesktopLight_ = !hasTheme && !palette.hasMode;
+    const bool light = followsDesktopLight_ ? desktopPrefersLight_ : palette.light;
     if (palette.colors != colors_ || light != light_ || hasTheme != hasOmarchyTheme_)
     {
         colors_ = palette.colors;
@@ -412,9 +474,18 @@ void Theme::ApplyDesktopSetting(const QString &group, const QString &key, const 
     {
         // 1 is "prefer dark"; 0, no preference, is light on GNOME.
         desktopPrefersLight_ = value.toUInt() != 1;
-        if (!hasOmarchyTheme_ && light_ != desktopPrefersLight_)
+        if (followsDesktopLight_ && light_ != desktopPrefersLight_)
         {
             light_ = desktopPrefersLight_;
+            emit Changed();
+        }
+    }
+    else if (group == GNOME_INTERFACE && key == "gtk-theme")
+    {
+        const QColor accent = YaruAccent(value.toString());
+        if (accent != desktopAccent_)
+        {
+            desktopAccent_ = accent;
             emit Changed();
         }
     }
