@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Programmer Calculator
+GenericName=Calculator
+Comment=Work in hex, binary and bits, with bit-field layouts
+Exec=progcalc
+Icon=progcalc
+Terminal=false
+Categories=Utility;Calculator;Development;
+Keywords=hex;binary;octal;bits;bitwise;register;programmer;progcalc;
+StartupWMClass=progcalc

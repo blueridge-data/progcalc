@@ -64,7 +64,28 @@ target_link_libraries(progcalc_ui PUBLIC Qt6::DBus Qt6::Gui Qt6::Qml Qt6::Quick 
 qt_add_executable(progcalc app/main.cpp)
 target_link_libraries(progcalc PRIVATE progcalc_ui progcalc_uiplugin)
 
-install(TARGETS progcalc RUNTIME DESTINATION bin)
+include(GNUInstallDirs)
+install(TARGETS progcalc RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+# Beside the desktop's own calculator, not in its place: its own name, entry and icon.
+install(FILES packaging/progcalc.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES packaging/progcalc.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+
+# A .deb for Ubuntu 24.04, made with cpack -G DEB in the Ubuntu container (bin/package ubuntu). The
+# libraries it links are found by dpkg-shlibdeps; the QML modules it loads at run time aren't, so
+# they are named.
+set(CPACK_PACKAGE_NAME progcalc)
+set(CPACK_PACKAGE_VENDOR "progcalc")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Programmer's calculator: hex, binary, bits and bit-field layouts")
+# Given by bin/package from git's user, so that no one's address is written into the project.
+set(PROGCALC_MAINTAINER "progcalc" CACHE STRING "The .deb's maintainer, as Name <email>")
+set(CPACK_PACKAGE_CONTACT "${PROGCALC_MAINTAINER}")
+set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+set(CPACK_DEBIAN_PACKAGE_SECTION utils)
+set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+set(CPACK_DEBIAN_PACKAGE_DEPENDS
+    "qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-templates, \
+qml6-module-qtquick-layouts, qml6-module-qtquick-window, qml6-module-qtqml-workerscript, qt6-wayland")
+include(CPack)
 
 enable_testing()
 

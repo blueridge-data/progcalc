@@ -1,0 +1,44 @@
+#!/bin/bash
+# Builds progcalc's package in its toolchain container, from committed code: bin/package arch|ubuntu.
+# The package is left in dist/.
+set -euo pipefail
+
+TARGET=${1:-}
+case $TARGET in
+  ubuntu | arch) ;;
+  *) echo "Usage: bin/package arch|ubuntu" >&2; exit 1 ;;
+esac
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+IMAGE=progcalc-$TARGET
+mkdir -p "$ROOT/dist"
+
+if [ -n "$(git -C "$ROOT" status --porcelain)" ]; then
+  echo "Note: uncommitted changes aren't in the package." >&2
+fi
+
+docker build -q -t "$IMAGE" -f "$ROOT/docker/$TARGET.Dockerfile" "$ROOT/docker" >/dev/null
+
+if [ "$TARGET" = arch ]; then
+  # makepkg works in a copy of the packaging folder, so the checkout keeps no build files.
+  docker run --rm -u "$(id -u):$(id -g)" -v "$ROOT:/src" -e HOME=/tmp "$IMAGE" sh -c '
+    set -e
+    git config --global --add safe.directory "*"
+    work=$(mktemp -d) && mkdir -p "$work/packaging/arch"
+    cp /src/packaging/arch/PKGBUILD "$work/packaging/arch/"
+    # The PKGBUILD clones the repository two folders up from it.
+    ln -s /src/.git "$work/.git"
+    cd "$work/packaging/arch" && PKGDEST=/src/dist makepkg -f --nodeps'
+  ls -1 "$ROOT"/dist/progcalc-*.pkg.tar.zst
+else
+  MAINTAINER="$(git -C "$ROOT" config user.name) <$(git -C "$ROOT" config user.email)>"
+  docker run --rm -u "$(id -u):$(id -g)" -v "$ROOT:/src" -w /src -e QT_QPA_PLATFORM=offscreen "$IMAGE" sh -c "
+    set -e
+    cmake -S . -B build/package-ubuntu -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+      -DPROGCALC_MAINTAINER='$MAINTAINER'
+    cmake --build build/package-ubuntu
+    ctest --test-dir build/package-ubuntu --output-on-failure
+    cd build/package-ubuntu && cpack -G DEB -B /src/dist >/dev/null"
+  rm -rf "$ROOT/dist/_CPack_Packages"
+  ls -1 "$ROOT"/dist/progcalc_*.deb
+fi

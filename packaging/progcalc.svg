@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- A bit pad: a byte over a byte, some bits set. -->
+  <rect x="4" y="4" width="120" height="120" rx="26" fill="#2b303b"/>
+  <rect x="4" y="4" width="120" height="120" rx="26" fill="none" stroke="#4c566a" stroke-width="3"/>
+  <g fill="#3b4252">
+    <rect x="18" y="30" width="20" height="28" rx="4"/>
+    <rect x="62" y="30" width="20" height="28" rx="4"/>
+    <rect x="40" y="70" width="20" height="28" rx="4"/>
+    <rect x="90" y="70" width="20" height="28" rx="4"/>
+  </g>
+  <g fill="#81a1c1">
+    <rect x="40" y="30" width="20" height="28" rx="4"/>
+    <rect x="90" y="30" width="20" height="28" rx="4"/>
+    <rect x="18" y="70" width="20" height="28" rx="4"/>
+    <rect x="62" y="70" width="20" height="28" rx="4"/>
+  </g>
+</svg>
