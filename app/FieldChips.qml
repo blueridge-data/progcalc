@@ -55,7 +55,7 @@ Item {
         signal picked
         signal acted
 
-        width: picker.availableWidth
+        width: parent?.width ?? picker.availableWidth
         height: 28 * theme.textScale
         radius: Math.min(4, theme.radius)
         color: pickerHover.hovered ? theme.border : "transparent"
@@ -160,45 +160,81 @@ Item {
                 y: pickerButton.height + 4 * theme.textScale
                 width: 240 * theme.textScale
                 padding: 4 * theme.textScale
+                // Kept inside the window, moved up if there isn't room below the button.
+                margins: 8 * theme.textScale
                 background: Rectangle {
                     radius: theme.radius
                     color: theme.surface
                     border.color: theme.border
                 }
                 contentItem: Column {
+                    id: pickerColumn
+
                     spacing: 2
 
                     PickerRow {
+                        id: noLayoutRow
+
                         label: "No layout"
                         quiet: true
                         current: calculator.layout === ""
                         onPicked: calculator.layout = ""
                     }
-                    Separator {}
-                    Repeater {
-                        model: calculator.layouts
-
-                        delegate: PickerRow {
-                            required property var modelData
-
-                            label: modelData.name
-                            current: calculator.layout === modelData.name
-                            // A built-in layout is a start for one's own; one's own can change.
-                            action: modelData.builtIn ? "copy" : "edit"
-                            onPicked: calculator.layout = modelData.name
-                            onActed: {
-                                if (modelData.builtIn)
-                                    editor.write(modelData.name + " copy", modelData.spec, "");
-                                else
-                                    editor.write(modelData.name, modelData.spec, modelData.name);
-                            }
-                        }
-                    }
-                    Separator {}
+                    // At the top, where a long list of layouts can't push it out of sight.
                     PickerRow {
+                        objectName: "newLayout"
                         label: "New layout…"
                         quiet: true
                         onPicked: editor.write("", "", "")
+                    }
+                    Separator {}
+                    // The layouts, scrolling once there are more than the window has room for.
+                    Flickable {
+                        id: layoutScroll
+
+                        // The window's height, less the margins, the padding and the rows above.
+                        readonly property real room: (picker.parent?.Window.height ?? 600) - 2 * picker.margins
+                                                     - picker.topPadding - picker.bottomPadding
+                                                     - 2 * noLayoutRow.height - 1 - 3 * pickerColumn.spacing
+
+                        width: picker.availableWidth
+                        height: Math.min(layoutColumn.implicitHeight, Math.max(noLayoutRow.height * 3, room))
+                        contentHeight: layoutColumn.implicitHeight
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        ScrollBar.vertical: ScrollBar {
+                            policy: layoutScroll.contentHeight > layoutScroll.height ? ScrollBar.AlwaysOn
+                                                                                     : ScrollBar.AlwaysOff
+                        }
+
+                        Column {
+                            id: layoutColumn
+
+                            // Clear of the scroll bar, when there is one.
+                            width: layoutScroll.width - (layoutScroll.ScrollBar.vertical.visible
+                                                         ? layoutScroll.ScrollBar.vertical.width : 0)
+                            spacing: 2
+
+                            Repeater {
+                                model: calculator.layouts
+
+                                delegate: PickerRow {
+                                    required property var modelData
+
+                                    label: modelData.name
+                                    current: calculator.layout === modelData.name
+                                    // A built-in layout is a start for one's own; one's own can change.
+                                    action: modelData.builtIn ? "copy" : "edit"
+                                    onPicked: calculator.layout = modelData.name
+                                    onActed: {
+                                        if (modelData.builtIn)
+                                            editor.write(modelData.name + " copy", modelData.spec, "");
+                                        else
+                                            editor.write(modelData.name, modelData.spec, modelData.name);
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 onClosed: {

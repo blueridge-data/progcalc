@@ -198,6 +198,21 @@ class AppTests : public QObject
         save("fields-picker");
         QMetaObject::invokeMethod(layoutMenu, "close");
         QTest::qWait(300);
+        // With more layouts than there is room for.
+        for (int i = 0; i < 14; ++i)
+        {
+            calculator.SaveLayout(QString("Register %1").arg(i), "A[0]", "");
+        }
+        calculator.SetLayoutName("x86 EFLAGS");
+        QMetaObject::invokeMethod(layoutMenu, "open");
+        QTest::qWait(300);
+        save("fields-picker-long");
+        QMetaObject::invokeMethod(layoutMenu, "close");
+        QTest::qWait(300);
+        for (int i = 0; i < 14; ++i)
+        {
+            calculator.DeleteLayout(QString("Register %1").arg(i));
+        }
         auto *iopl = FindItem(window->contentItem(), "field IOPL");
         QVERIFY(iopl);
         QTest::mouseClick(window, Qt::LeftButton, {},
@@ -658,6 +673,45 @@ class AppTests : public QObject
         QCOMPARE(field("TIME").value("view").toString(), QString("2025-12-13 14:05:09 UTC"));
         QCOMPARE(calculator.SetField(31, 0, "1970-01-02"), QString());
         QCOMPARE(calculator.Result(), QString("0x15180"));
+    }
+
+    // However many layouts there are, the picker stays in the window and New layout… in view.
+    void LayoutPickerFitsTheWindow()
+    {
+        QTemporaryDir themeDirectory;
+        Theme theme(nullptr, themeDirectory.path(), {}, {}, false);
+        Calculator calculator;
+        for (int i = 0; i < 20; ++i)
+        {
+            QCOMPARE(calculator.SaveLayout(QString("Register %1").arg(i), "A[0]", ""), QString());
+        }
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("calculator", &calculator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.load(QUrl("qrc:/Progcalc/Main.qml"));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+
+        auto *picker = window->findChild<QObject *>("layoutMenu");
+        QVERIFY(picker);
+        QMetaObject::invokeMethod(picker, "open");
+        QTRY_VERIFY(picker->property("opened").toBool());
+        auto *menu = qvariant_cast<QQuickItem *>(picker->property("contentItem"));
+        QVERIFY(menu);
+        const QRectF shown = menu->mapRectToScene(QRectF(0, 0, menu->width(), menu->height()));
+        QVERIFY2(shown.top() >= 0 && shown.bottom() <= window->height(),
+                 QByteArray::number(shown.top()) + " to " + QByteArray::number(shown.bottom()) + " in " +
+                     QByteArray::number(window->height()));
+
+        auto *newLayout = FindItem(window->contentItem(), "newLayout");
+        QVERIFY(newLayout);
+        const QPoint at = newLayout->mapToScene(QPointF(newLayout->width() / 2, newLayout->height() / 2)).toPoint();
+        QVERIFY(at.y() > 0 && at.y() < window->height());
+        QTest::mouseClick(window, Qt::LeftButton, {}, at);
+        auto *editor = window->findChild<QObject *>("layoutEditor");
+        QVERIFY(editor);
+        QTRY_VERIFY(editor->property("opened").toBool());
     }
 
     void LayoutsShowTheirFields()
