@@ -130,7 +130,9 @@ class AppTests : public QObject
 
         const auto save = [&](const QString &name) {
             QTest::qWait(50);
-            QVERIFY(window->grabWindow().save(directory + "/" + name + ".png"));
+            const QImage image = window->grabWindow();
+            QVERIFY2(image.save(directory + "/" + name + ".png"),
+                     qPrintable(QString("%1: grabbed %2x%3").arg(name).arg(image.width()).arg(image.height())));
         };
 
         calculator.SetInput("field(0xDEADBEEF, 15, 8) << 4");

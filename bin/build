@@ -1,11 +1,11 @@
 #!/bin/bash
-# Builds and tests progcalc in a toolchain container: bin/build [ubuntu|arch]
+# Builds and tests progcalc in a toolchain container: bin/build [ubuntu|ubuntu22|arch]
 set -euo pipefail
 
 TARGET=${1:-ubuntu}
 case $TARGET in
-  ubuntu | arch) ;;
-  *) echo "Usage: bin/build [ubuntu|arch]" >&2; exit 1 ;;
+  ubuntu | ubuntu22 | arch) ;;
+  *) echo "Usage: bin/build [ubuntu|ubuntu22|arch]" >&2; exit 1 ;;
 esac
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)

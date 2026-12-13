@@ -64,13 +64,17 @@ ApplicationWindow {
     minimumWidth: 560
     // As short as the content fits in, with the keys at their smallest. When the content grows
     // past the window (a bigger word, a selection, more fields) the window grows to fit it.
-    readonly property real neededHeight: Math.ceil(content.implicitHeight - operations.implicitHeight
-                                                   + operations.smallestHeight + 2 * content.anchors.margins)
-    minimumHeight: neededHeight
-    onNeededHeightChanged: {
+    // The height the content needs with the operation keys at their smallest. Worked out after
+    // each change rather than bound: growing the window from a binding on the content's height is
+    // a binding loop to Qt 6.2, whose layouts redo their sizes as the window's height is set.
+    property real neededHeight: 0
+    function fitHeight() {
+        neededHeight = Math.ceil(content.implicitHeight - operations.implicitHeight
+                                 + operations.smallestHeight + 2 * content.anchors.margins);
         if (height < neededHeight)
             height = neededHeight;
     }
+    minimumHeight: neededHeight
     visible: true
     title: "progcalc"
     color: theme.background
@@ -124,7 +128,8 @@ ApplicationWindow {
     // Opens as tall as the content wants, the bottom row as tall as the operations, for the word
     // size it opens with. After that the size is the user's, and the history takes up the slack.
     Component.onCompleted: Qt.callLater(() => {
-        height = Math.max(minimumHeight, Math.ceil(content.implicitHeight + 2 * content.anchors.margins));
+        fitHeight();
+        height = Math.max(neededHeight, Math.ceil(content.implicitHeight + 2 * content.anchors.margins));
     })
 
     // The small heading above a column.
@@ -140,6 +145,8 @@ ApplicationWindow {
     ColumnLayout {
         id: content
 
+        // Calls made together are made once.
+        onImplicitHeightChanged: Qt.callLater(window.fitHeight)
         anchors.fill: parent
         anchors.margins: 14 * window.textScale
         spacing: 10 * window.textScale
@@ -488,6 +495,8 @@ ApplicationWindow {
                     id: operations
 
                     objectName: "operations"
+                    // Float mode has a different number of keys.
+                    onSmallestHeightChanged: Qt.callLater(window.fitHeight)
                     Layout.fillHeight: true
                     Layout.alignment: Qt.AlignTop
                     onTyped: text => {

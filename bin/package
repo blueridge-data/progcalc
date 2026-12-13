@@ -1,19 +1,20 @@
 #!/bin/bash
-# Builds progcalc's package in its toolchain container, from committed code: bin/package arch|ubuntu.
-# The package is left in dist/.
+# Builds progcalc's package in its toolchain container: bin/package arch|ubuntu|ubuntu22, for
+# Omarchy, Ubuntu 24.04 or Ubuntu 22.04. Arch's is built from committed code, the .debs from the
+# working tree. The package is left in dist/.
 set -euo pipefail
 
 TARGET=${1:-}
 case $TARGET in
-  ubuntu | arch) ;;
-  *) echo "Usage: bin/package arch|ubuntu" >&2; exit 1 ;;
+  ubuntu | ubuntu22 | arch) ;;
+  *) echo "Usage: bin/package arch|ubuntu|ubuntu22" >&2; exit 1 ;;
 esac
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 IMAGE=progcalc-$TARGET
 mkdir -p "$ROOT/dist"
 
-if [ -n "$(git -C "$ROOT" status --porcelain)" ]; then
+if [ "$TARGET" = arch ] && [ -n "$(git -C "$ROOT" status --porcelain)" ]; then
   echo "Note: uncommitted changes aren't in the package." >&2
 fi
 
@@ -32,13 +33,15 @@ if [ "$TARGET" = arch ]; then
   ls -1 "$ROOT"/dist/progcalc-*.pkg.tar.zst
 else
   MAINTAINER="$(git -C "$ROOT" config user.name) <$(git -C "$ROOT" config user.email)>"
+  # The release, from the container: ubuntu24.04 or ubuntu22.04.
   docker run --rm -u "$(id -u):$(id -g)" -v "$ROOT:/src" -w /src -e QT_QPA_PLATFORM=offscreen "$IMAGE" sh -c "
     set -e
-    cmake -S . -B build/package-ubuntu -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
-      -DPROGCALC_MAINTAINER='$MAINTAINER'
-    cmake --build build/package-ubuntu
-    ctest --test-dir build/package-ubuntu --output-on-failure
-    cd build/package-ubuntu && cpack -G DEB -B /src/dist >/dev/null"
+    . /etc/os-release
+    cmake -S . -B build/package-$TARGET -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+      -DPROGCALC_MAINTAINER='$MAINTAINER' -DPROGCALC_DEB_RELEASE=ubuntu\$VERSION_ID
+    cmake --build build/package-$TARGET
+    ctest --test-dir build/package-$TARGET --output-on-failure
+    cd build/package-$TARGET && cpack -G DEB -B /src/dist >/dev/null"
   rm -rf "$ROOT/dist/_CPack_Packages"
   ls -1 "$ROOT"/dist/progcalc_*.deb
 fi

@@ -1,5 +1,5 @@
-# 3.28 is what Ubuntu 24.04 ships.
-cmake_minimum_required(VERSION 3.24)
+# 3.22 is what Ubuntu 22.04 ships.
+cmake_minimum_required(VERSION 3.22)
 project(progcalc VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -7,9 +7,11 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# 6.4 is Ubuntu 24.04's Qt, the oldest progcalc supports.
-find_package(Qt6 6.4 REQUIRED COMPONENTS DBus Gui Qml Quick QuickControls2 Test)
-qt_standard_project_setup()
+# 6.2 is Ubuntu 22.04's Qt, the oldest progcalc supports.
+find_package(Qt6 6.2 REQUIRED COMPONENTS DBus Gui Qml Quick QuickControls2 Test)
+# What qt_standard_project_setup() does, which needs Qt 6.3.
+set(CMAKE_AUTOMOC ON)
+include(GNUInstallDirs)
 
 add_compile_options(-Wall -Wextra -Wpedantic)
 
@@ -70,21 +72,31 @@ install(TARGETS progcalc RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES packaging/progcalc.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES packaging/progcalc.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 
-# A .deb for Ubuntu 24.04, made with cpack -G DEB in the Ubuntu container (bin/package ubuntu). The
-# libraries it links are found by dpkg-shlibdeps; the QML modules it loads at run time aren't, so
-# they are named.
+# A .deb for the Ubuntu it is built on, made with cpack -G DEB in that Ubuntu's container
+# (bin/package ubuntu or ubuntu22). The libraries it links are found by dpkg-shlibdeps; the QML
+# modules it loads at run time aren't, so they are named. Each release needs its own: 24.04's
+# libraries have other names than 22.04's.
 set(CPACK_PACKAGE_NAME progcalc)
 set(CPACK_PACKAGE_VENDOR "progcalc")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Programmer's calculator: hex, binary, bits and bit-field layouts")
 # Given by bin/package from git's user, so that no one's address is written into the project.
 set(PROGCALC_MAINTAINER "progcalc" CACHE STRING "The .deb's maintainer, as Name <email>")
 set(CPACK_PACKAGE_CONTACT "${PROGCALC_MAINTAINER}")
+# The release it is for, after the version: 0.1.0~ubuntu22.04.
+set(PROGCALC_DEB_RELEASE "" CACHE STRING "The Ubuntu release the .deb is for, as ubuntu22.04")
+if(PROGCALC_DEB_RELEASE)
+    set(CPACK_DEBIAN_PACKAGE_VERSION "${PROJECT_VERSION}~${PROGCALC_DEB_RELEASE}")
+endif()
 set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
 set(CPACK_DEBIAN_PACKAGE_SECTION utils)
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
 set(CPACK_DEBIAN_PACKAGE_DEPENDS
     "qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-templates, \
 qml6-module-qtquick-layouts, qml6-module-qtquick-window, qml6-module-qtqml-workerscript, qt6-wayland")
+# 22.04 keeps the X11 platform plugin in a package of its own; 24.04 has it with libqt6gui6.
+if(PROGCALC_DEB_RELEASE STREQUAL "ubuntu22.04")
+    string(APPEND CPACK_DEBIAN_PACKAGE_DEPENDS ", qt6-qpa-plugins")
+endif()
 include(CPack)
 
 enable_testing()

@@ -29,6 +29,19 @@ Rectangle {
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar {}
 
+            // In the middle of the empty list, on every Qt: in the footer, Qt 6.2 left it at the
+            // bottom.
+            Text {
+                anchors.centerIn: parent
+                width: parent.width - 24 * theme.textScale
+                visible: list.count === 0
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: "Nothing yet. Press Enter and the expression and its result are kept here, between runs too."
+                font.pixelSize: 13 * theme.textScale
+                color: theme.faint
+            }
+
             delegate: Rectangle {
                 id: row
 
@@ -158,12 +171,9 @@ Rectangle {
             Text {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
-                horizontalAlignment: list.count === 0 ? Text.AlignHCenter : Text.AlignLeft
-                wrapMode: list.count === 0 ? Text.WordWrap : Text.NoWrap
                 elide: Text.ElideRight
-                text: list.count === 0 ? "Nothing yet. Press Enter and the expression and its result are kept here, between runs too."
-                                       : "click to reuse  ·  click a result to type it"
-                font.pixelSize: (list.count === 0 ? 13 : 11) * theme.textScale
+                text: list.count === 0 ? "" : "click to reuse  ·  click a result to type it"
+                font.pixelSize: 11 * theme.textScale
                 color: theme.faint
             }
 

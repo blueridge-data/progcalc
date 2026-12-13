@@ -49,8 +49,15 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("calculator", &calculator);
     engine.rootContext()->setContextProperty("theme", &theme);
+    // A window that fails to load is created as nothing (objectCreationFailed says so from Qt 6.4).
     QObject::connect(
-        &engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); },
+        &engine, &QQmlApplicationEngine::objectCreated, &app,
+        [](QObject *window, const QUrl &) {
+            if (window == nullptr)
+            {
+                QCoreApplication::exit(1);
+            }
+        },
         Qt::QueuedConnection);
     // Loaded by path: QQmlApplicationEngine::loadFromModule needs Qt 6.5.
     engine.load(QUrl("qrc:/Progcalc/Main.qml"));

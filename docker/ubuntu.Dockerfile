@@ -1,4 +1,4 @@
-# The reference toolchain: Ubuntu 24.04's own Qt (6.4), the oldest Qt progcalc supports.
+# Ubuntu 24.04's own Qt (6.4). The oldest Qt progcalc supports is 22.04's, in ubuntu22.Dockerfile.
 FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
