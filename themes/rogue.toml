@@ -1,0 +1,53 @@
+# Rogue: the dark palette of the console web app, for progcalc. Choose it in the window with Alt+T.
+#
+# To make your own, copy this file to ~/.local/share/progcalc/themes/ under a new file name, and
+# change its name and colors: progcalc picks it up as soon as it is saved. A file of the same name
+# as a built-in theme takes its place. Any color left out is mixed from background and foreground,
+# or taken from the palette.
+
+name = "Rogue"
+mode = "dark"
+
+# Surfaces and text.
+# The equals key, ans, buttons and focus borders (the console's sky accent).
+accent = "#38bdf8"
+background = "#0b1220"
+# Panels raised from the background (the console's surface). Dark themes only.
+lighter_background = "#111a2c"
+foreground = "#dbe4f3"
+# Secondary text: base labels, bit details (the console's muted text).
+light_foreground = "#8193b2"
+# Faint text: the bit grid's edge numbers, the quietest hints (its debug-level text).
+dark_foreground = "#64748b"
+# Borders (the console's border).
+muted = "#23314f"
+# Behind selected text and selected bits: the accent at 30% over the background, as the console
+# mixes its highlights.
+selection = "#19455f"
+
+# The palette. Red marks errors and bits clear where the pinned value has them set; green, bits
+# set where it has them clear, a match with the pin, and "copied"; yellow, warnings. Blue,
+# yellow, green and magenta tint a layout's fields in turn.
+red = "#f87171"
+green = "#34d399"
+yellow = "#fbbf24"
+blue = "#60a5fa"
+magenta = "#a78bfa"
+cyan = "#38bdf8"
+orange = "#fbbf24"
+
+# Roles: what parts of the window are drawn in. One left out takes the palette color in brackets.
+# The chosen word size, signedness and mode in the top bar [orange, else the accent]. The console's
+# pressed buttons.
+top_bar = "#fbbf24"
+# Set bits [cyan]. The accent.
+set_bits = "#38bdf8"
+# The operator keys: AND, OR, XOR, NOT and the shifts [magenta]. The console's violet.
+operators = "#a78bfa"
+# Variable names, other than ans [yellow]. The console's notice blue.
+variables = "#60a5fa"
+# A negative result: signed with the sign bit set, or a float below zero [red]. The console's pink,
+# so it isn't mistaken for an error.
+negative = "#f472b6"
+# The marker and label of the base the entry is typed in [green]. The console's ok.
+active_base = "#34d399"

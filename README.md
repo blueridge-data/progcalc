@@ -18,6 +18,7 @@ The others are progcalc's own, the same on every desktop:
 |---|---|
 | Nord | as Emacs's nord-theme has it |
 | Nord Light | Nord's light background, its colors darkened to read on it |
+| Rogue | the dark palette of the console web app |
 | Tomorrow Night, Day, Eighties, Blue and Bright | as Emacs's `color-theme-sanityinc-tomorrow` has them |
 
 Each is a `colors.toml` in Omarchy's format, in `themes/`. They are built into progcalc, and the packages also install
