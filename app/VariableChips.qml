@@ -4,7 +4,7 @@ import QtQuick.Controls
 // ans, then the variables by name, as one line of chips with their values in the current base.
 // Clicking one types its name at the cursor; the × that hovering shows forgets a variable.
 Item {
-    id: variableList
+    id: variableChips
 
     signal inserted(string text)
 
@@ -39,7 +39,7 @@ Item {
                 TapHandler {
                     onTapped: {
                         if (!forgetHover.hovered)
-                            variableList.inserted(chip.modelData.name);
+                            variableChips.inserted(chip.modelData.name);
                     }
                 }
                 ToolTip.visible: chipHover.hovered && !forgetHover.hovered

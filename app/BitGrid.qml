@@ -380,8 +380,8 @@ ColumnLayout {
     }
 
     // The layout picker and the fields.
-    FieldList {
-        objectName: "fieldList"
+    FieldChips {
+        objectName: "fieldChips"
         Layout.fillWidth: true
         // Its height follows its width; it mustn't feed a width back to the layout.
         Layout.preferredWidth: 1
@@ -395,7 +395,7 @@ ColumnLayout {
 
     // The details: the selection read as a number, or the bit under the pointer, centred under
     // the bits. Room is kept for any bit's details, so hovering never moves what is below; a
-    // selection, made on purpose, takes the room it needs from the keypad.
+    // selection, made on purpose, takes the room it needs from what is below.
     ColumnLayout {
         id: detailsColumn
 

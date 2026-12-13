@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 
-// One key of the keypad. Keys never take focus, so typing always goes to the entry.
+// One key of the operations. Keys never take focus, so typing always goes to the entry.
 Rectangle {
     id: key
 

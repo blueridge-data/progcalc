@@ -7,7 +7,7 @@ import QtQuick.Layouts
 // wider one shows its value and takes a typed one. Hovering a chip marks its bits on the pad.
 // Layouts of one's own are written in an overlay, from the picker.
 Item {
-    id: fieldList
+    id: fieldChips
 
     // The bit pad's field tints.
     property var tints: []
@@ -203,7 +203,7 @@ Item {
                 }
                 onClosed: {
                     if (!editor.opened)
-                        fieldList.finished();
+                        fieldChips.finished();
                 }
             }
         }
@@ -217,7 +217,7 @@ Item {
                 required property var modelData
                 readonly property bool flag: modelData.width === 1
                 readonly property bool set: flag && modelData.dec === "1"
-                readonly property color tint: fieldList.tints[modelData.color % 4] ?? theme.accent
+                readonly property color tint: fieldChips.tints[modelData.color % 4] ?? theme.accent
 
                 objectName: "field " + modelData.name
                 width: chipRow.implicitWidth + 12 * theme.textScale
@@ -243,7 +243,7 @@ Item {
                     Text {
                         visible: !chip.flag
                         anchors.verticalCenter: parent.verticalCenter
-                        width: digit.advanceWidth * fieldList.valueChars(chip.modelData.width)
+                        width: digit.advanceWidth * fieldChips.valueChars(chip.modelData.width)
                         horizontalAlignment: Text.AlignRight
                         text: chip.modelData.value
                         font.family: "monospace"
@@ -258,9 +258,9 @@ Item {
                     cursorShape: Qt.PointingHandCursor
                     onHoveredChanged: {
                         if (hovered)
-                            fieldList.highlighted(chip.modelData.high, chip.modelData.low);
+                            fieldChips.highlighted(chip.modelData.high, chip.modelData.low);
                         else
-                            fieldList.highlighted(-1, -1);
+                            fieldChips.highlighted(-1, -1);
                     }
                 }
                 TapHandler {
@@ -301,8 +301,8 @@ Item {
             low = chip.modelData.low;
             name = chip.modelData.name;
             error = "";
-            const below = chip.mapToItem(fieldList, 0, chip.height + 4 * theme.textScale);
-            x = Math.max(0, Math.min(below.x, fieldList.width - width));
+            const below = chip.mapToItem(fieldChips, 0, chip.height + 4 * theme.textScale);
+            x = Math.max(0, Math.min(below.x, fieldChips.width - width));
             y = below.y;
             valueInput.text = chip.modelData.value;
             // Focus goes with the popup as it opens, so typing at once isn't lost; the selection
@@ -320,7 +320,7 @@ Item {
             border.color: theme.border
         }
         focus: true
-        onClosed: fieldList.finished()
+        onClosed: fieldChips.finished()
 
         contentItem: ColumnLayout {
             spacing: 4 * theme.textScale
@@ -361,7 +361,7 @@ Item {
         id: editor
 
         objectName: "layoutEditor"
-        tints: fieldList.tints
-        onClosed: fieldList.finished()
+        tints: fieldChips.tints
+        onClosed: fieldChips.finished()
     }
 }

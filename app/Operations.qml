@@ -10,7 +10,7 @@ import QtQuick.Layouts
 // else the whole entry, or else ans; one that takes no value to work on (bit, mask, min, max)
 // only wraps a selection. The cursor is left where the next argument goes.
 GridLayout {
-    id: keypad
+    id: operations
 
     // Typed at the cursor: an operator such as " & ", or a constant.
     signal typed(string text)
@@ -56,7 +56,7 @@ GridLayout {
     columnSpacing: 4 * theme.textScale
 
     Repeater {
-        model: calculator.real ? keypad.realKeys : keypad.integerKeys
+        model: calculator.real ? operations.realKeys : operations.integerKeys
 
         delegate: KeyButton {
             required property var modelData
@@ -74,8 +74,8 @@ GridLayout {
             tip: modelData.tip + "  ·  type " + (modelData.call !== undefined ? modelData.call + "("
                                                                               : modelData.type.trim())
             onActivated: modelData.call !== undefined
-                         ? keypad.called(modelData.call, modelData.arity, modelData.wraps)
-                         : keypad.typed(modelData.type)
+                         ? operations.called(modelData.call, modelData.arity, modelData.wraps)
+                         : operations.typed(modelData.type)
         }
     }
 }

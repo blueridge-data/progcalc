@@ -404,7 +404,7 @@ ApplicationWindow {
             onDone: entry.forceActiveFocus()
         }
 
-        VariableList {
+        VariableChips {
             Layout.fillWidth: true
             // Its height follows its width; it mustn't feed a width back to the layout.
             Layout.preferredWidth: 1
@@ -421,7 +421,7 @@ ApplicationWindow {
             Layout.fillHeight: true
             spacing: 8 * window.textScale
 
-            Keypad {
+            Operations {
                 objectName: "operations"
                 Layout.fillWidth: false
                 Layout.fillHeight: true

@@ -33,10 +33,10 @@ set(PROGCALC_QML
     app/BitGrid.qml
     app/CopyButton.qml
     app/KeyButton.qml
-    app/Keypad.qml
+    app/Operations.qml
     app/HistoryList.qml
-    app/VariableList.qml
-    app/FieldList.qml
+    app/VariableChips.qml
+    app/FieldChips.qml
     app/InputBox.qml
     app/LayoutEditor.qml
     app/TextButton.qml

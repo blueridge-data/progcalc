@@ -189,8 +189,8 @@ class AppTests : public QObject
         save("fields-highlight");
         bitPad->setProperty("highlightHigh", -1);
         bitPad->setProperty("highlightLow", -1);
-        QObject *fieldList = root->findChild<QObject *>("fieldList");
-        QVERIFY(fieldList);
+        QObject *fieldChips = root->findChild<QObject *>("fieldChips");
+        QVERIFY(fieldChips);
         QObject *layoutMenu = root->findChild<QObject *>("layoutMenu");
         QVERIFY(layoutMenu);
         QMetaObject::invokeMethod(layoutMenu, "open");
@@ -206,11 +206,11 @@ class AppTests : public QObject
         save("fields-value");
         QMetaObject::invokeMethod(root->findChild<QObject *>("fieldEditor"), "close");
         QTest::qWait(300);
-        QMetaObject::invokeMethod(fieldList, "write", Q_ARG(QVariant, "UART control"),
+        QMetaObject::invokeMethod(fieldChips, "write", Q_ARG(QVariant, "UART control"),
                                   Q_ARG(QVariant, "EN[0] MODE[3:1] DIV[15:8]"), Q_ARG(QVariant, ""));
         QTest::qWait(300);
         save("fields-writing");
-        QMetaObject::invokeMethod(fieldList, "write", Q_ARG(QVariant, "UART control"),
+        QMetaObject::invokeMethod(fieldChips, "write", Q_ARG(QVariant, "UART control"),
                                   Q_ARG(QVariant, "EN[0] MODE[3:1] DIV[15:3]"), Q_ARG(QVariant, ""));
         QTest::qWait(300);
         save("fields-writing-error");
@@ -327,9 +327,9 @@ class AppTests : public QObject
                 QTest::keyClick(window, *c);
             }
         };
-        QObject *fieldList = window->findChild<QObject *>("fieldList");
-        QVERIFY(fieldList);
-        QMetaObject::invokeMethod(fieldList, "write", Q_ARG(QVariant, ""), Q_ARG(QVariant, ""), Q_ARG(QVariant, ""));
+        QObject *fieldChips = window->findChild<QObject *>("fieldChips");
+        QVERIFY(fieldChips);
+        QMetaObject::invokeMethod(fieldChips, "write", Q_ARG(QVariant, ""), Q_ARG(QVariant, ""), Q_ARG(QVariant, ""));
         QTest::qWait(20);
         type("UART");
         QTest::keyClick(window, Qt::Key_Return);
