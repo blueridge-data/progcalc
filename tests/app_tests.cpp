@@ -218,6 +218,24 @@ class AppTests : public QObject
         QTest::qWait(300);
         calculator.SetInput("");
 
+        // Fields shown through views, and written with them.
+        const QString sensor = "ADDR[31:0] as ip4 MODE[34:32] as {0 idle, 1 rx, 2 tx} "
+                               "TEMP[47:36] as (x * 0.0625 - 40) \"°C\" STAMP[63:48] as signed";
+        calculator.SaveLayout("Sensor", sensor, "");
+        calculator.SetBits(64);
+        calculator.SetLayoutName("Sensor");
+        calculator.SetInput("0xFFF4_3F01_C0A8_010A");
+        save("fields-views");
+        QMetaObject::invokeMethod(fieldChips, "write", Q_ARG(QVariant, "Sensor"), Q_ARG(QVariant, sensor),
+                                  Q_ARG(QVariant, "Sensor"));
+        QTest::qWait(300);
+        save("fields-views-writing");
+        QMetaObject::invokeMethod(root->findChild<QObject *>("layoutEditor"), "close");
+        QTest::qWait(300);
+        calculator.DeleteLayout("Sensor");
+        calculator.SetLayoutName("");
+        calculator.SetInput("");
+
         // Compared against a pinned value, with a layout to show a field that changed.
         calculator.SetRadix(16);
         calculator.SetBits(32);
@@ -582,6 +600,57 @@ class AppTests : public QObject
         QTest::keyClick(window, Qt::Key_P, Qt::ControlModifier);
         QVERIFY(calculator.Pinned());
         QCOMPARE(calculator.Compare().value("count").toInt(), 0);
+    }
+
+    void FieldsShowTheirViews()
+    {
+        Calculator calculator;
+        calculator.SetRadix(16);
+        QCOMPARE(calculator.SaveLayout("Packet", "SRC[31:0] as ip4 TTL[39:32] as (x * 2) \"hops\"", ""), QString());
+        calculator.SetBits(64);
+        calculator.SetLayoutName("Packet");
+        calculator.SetInput("0x15_C0A8_010A");
+        const auto field = [&](const QString &name) {
+            for (const QVariant &each : calculator.FieldList())
+            {
+                if (each.toMap().value("name") == name)
+                {
+                    return each.toMap();
+                }
+            }
+            return QVariantMap();
+        };
+        QCOMPARE(field("SRC").value("view").toString(), QString("192.168.1.10"));
+        QVERIFY(field("SRC").value("typesView").toBool());
+        QCOMPARE(field("TTL").value("view").toString(), QString("42 hops"));
+        QVERIFY(!field("TTL").value("typesView").toBool());
+
+        // Set in the view's form, or as a number.
+        QCOMPARE(calculator.SetField(31, 0, "10.0.0.1"), QString());
+        QCOMPARE(field("SRC").value("view").toString(), QString("10.0.0.1"));
+        QCOMPARE(calculator.SetField(31, 0, "0x7F000001"), QString());
+        QCOMPARE(field("SRC").value("view").toString(), QString("127.0.0.1"));
+
+        // Pinned, it says what it was.
+        calculator.TogglePin();
+        QCOMPARE(calculator.SetField(31, 0, "10.0.0.1"), QString());
+        QCOMPARE(field("SRC").value("wasView").toString(), QString("127.0.0.1"));
+        calculator.Unpin();
+
+        // The editor previews a view, and says when an expression can't be worked out.
+        const QVariantMap check = calculator.CheckLayout("Bad", "A[7:0] as (x / NOPE)", "");
+        QCOMPARE(check.value("specError").toString(), QString());
+        QVERIFY(!check.value("fields").toList().first().toMap().value("viewError").toString().isEmpty());
+        QCOMPARE(calculator.CheckLayout("Bad", "A[7:0] as ip4", "").value("specError").toString(),
+                 QString("ip4 needs 32 bits; A[7:0] has 8"));
+
+        // The built-in time layout, in UTC.
+        calculator.SetBits(32);
+        calculator.SetLayoutName("Unix time");
+        calculator.SetInput("0x693D7295");
+        QCOMPARE(field("TIME").value("view").toString(), QString("2025-12-13 14:05:09 UTC"));
+        QCOMPARE(calculator.SetField(31, 0, "1970-01-02"), QString());
+        QCOMPARE(calculator.Result(), QString("0x15180"));
     }
 
     void LayoutsShowTheirFields()

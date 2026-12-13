@@ -541,6 +541,35 @@ void Calculator::SetLayoutName(const QString &name)
     emit StateChanged();
 }
 
+QVariantMap Calculator::ViewOf(const std::vector<progcalc::Field> &fields, size_t i, uint64_t bits, int wordBits)
+{
+    const progcalc::Field &field = fields[i];
+    if (field.view.kind == progcalc::View::Kind::None)
+    {
+        return {{"view", QString()}, {"local", QString()}, {"viewError", QString()}};
+    }
+    // Each field's value, for an expression to use by name; those above the word are cut off, as
+    // their chips are.
+    const auto valueOf = [&](const progcalc::Field &each) {
+        const int high = std::min(each.high, wordBits - 1);
+        return each.low > high ? uint64_t{0} : progcalc::MaskToWidth(bits >> each.low, high - each.low + 1);
+    };
+    std::map<std::string, uint64_t, std::less<>> values;
+    for (const progcalc::Field &each : fields)
+    {
+        values[each.name] = valueOf(each);
+    }
+    try
+    {
+        const progcalc::ViewText text = progcalc::FormatView(field, valueOf(field), values);
+        return {{"view", FromStd(text.text)}, {"local", FromStd(text.local)}, {"viewError", QString()}};
+    }
+    catch (const progcalc::Error &error)
+    {
+        return {{"view", QString("?")}, {"local", QString()}, {"viewError", FromStd(error.what())}};
+    }
+}
+
 QVariantList Calculator::FieldList() const
 {
     QVariantList list;
@@ -566,6 +595,14 @@ QVariantList Calculator::FieldList() const
                          : QString()},
             {"changed", pin_ && progcalc::MaskToWidth((PinBits() ^ shown_) >> field.low, width) != 0},
         });
+        // What its view makes of it, and of the pinned value.
+        QVariantMap entry = list.last().toMap();
+        entry.insert(ViewOf(fields, i, shown_, bits_));
+        entry.insert("wasView", pin_ ? ViewOf(fields, i, PinBits(), bits_).value("view") : QVariant(QString()));
+        // Whether the view's own form can be typed to set it.
+        const auto kind = field.view.kind;
+        entry.insert("typesView", kind != progcalc::View::Kind::None && kind != progcalc::View::Kind::Expression);
+        list.last() = entry;
     }
     return list;
 }
@@ -613,10 +650,13 @@ QVariantMap Calculator::CheckLayout(const QString &name, const QString &spec, co
                   [](const progcalc::Field &a, const progcalc::Field &b) { return a.high > b.high; });
         for (size_t i = 0; i < parsed.size(); ++i)
         {
-            fields.append(QVariantMap{{"name", FromStd(parsed[i].name)},
-                                      {"high", parsed[i].high},
-                                      {"low", parsed[i].low},
-                                      {"color", static_cast<int>(i % 4)}});
+            QVariantMap field{{"name", FromStd(parsed[i].name)},
+                              {"high", parsed[i].high},
+                              {"low", parsed[i].low},
+                              {"color", static_cast<int>(i % 4)}};
+            // What its view makes of the shown value, so that a wrong one shows as it's written.
+            field.insert(ViewOf(parsed, i, shown_, 64));
+            fields.append(field);
         }
     }
     catch (const progcalc::Error &error)
@@ -686,7 +726,16 @@ QString Calculator::SetField(int high, int low, const QString &text)
     {
         return "Type a value";
     }
-    // Read in the whole 64-bit word, so that a value too wide for the run can be told apart.
+    // Written as the field's view shows it, if it has one and this is in its form.
+    std::optional<uint64_t> viewed;
+    for (const progcalc::Field &field : ShownFields())
+    {
+        if (field.low == low && std::min(field.high, bits_ - 1) == high)
+        {
+            viewed = progcalc::ParseViewValue(field, text.toStdString());
+        }
+    }
+    // Else read in the whole 64-bit word, so that a value too wide for the run can be told apart.
     progcalc::Context context = MakeContext();
     context.bits = 64;
     context.isSigned = false;
@@ -694,7 +743,7 @@ QString Calculator::SetField(int high, int low, const QString &text)
     uint64_t value = 0;
     try
     {
-        value = progcalc::ToInteger(progcalc::Evaluate(text.toStdString(), context).value, 64);
+        value = viewed ? *viewed : progcalc::ToInteger(progcalc::Evaluate(text.toStdString(), context).value, 64);
     }
     catch (const progcalc::Error &error)
     {

@@ -224,6 +224,89 @@ class EngineTests : public QObject
         }
     }
 
+    void FieldViewsRead()
+    {
+        const std::vector<Field> fields = ParseLayout(
+            "ADDR[31:0] as ip4, MODE[35:33] as {0 idle, 1 rx, 0x2 tx}  TEMP[47:36] as (x * 0.0625 - 40) \"°C\" "
+            "OFF[63:48] as signed");
+        QCOMPARE(fields.size(), size_t{4});
+        QVERIFY(fields[0].view.kind == View::Kind::Ip4);
+        QVERIFY(fields[1].view.kind == View::Kind::Names);
+        QCOMPARE(fields[1].view.names.size(), size_t{3});
+        QCOMPARE(fields[1].view.names[2].second, std::string("tx"));
+        QVERIFY(fields[2].view.kind == View::Kind::Expression);
+        QCOMPARE(fields[2].view.expression, std::string("x * 0.0625 - 40"));
+        QCOMPARE(fields[2].view.unit, std::string("°C"));
+        QVERIFY(fields[3].view.kind == View::Kind::Signed);
+        // A field called "as" is still a field.
+        QCOMPARE(ParseLayout("as[0] B[1]").size(), size_t{2});
+
+        const auto fails = [](const char *spec, const char *message) {
+            try
+            {
+                ParseLayout(spec);
+            }
+            catch (const Error &error)
+            {
+                QCOMPARE(std::string(error.what()), std::string(message));
+                return;
+            }
+            QFAIL(spec);
+        };
+        fails("A[15:0] as ip4", "ip4 needs 32 bits; A[15:0] has 16");
+        fails("A[7:0] as hex", "'hex' isn't a view for A[7:0]: use ip4, mac, time, time_ms, signed, char, "
+                               "{0 name, 1 name} or (an expression of x)");
+        fails("A[7:0] as", "'' isn't a view for A[7:0]: use ip4, mac, time, time_ms, signed, char, "
+                           "{0 name, 1 name} or (an expression of x)");
+        fails("A[7:0] as (x * 2", "The expression for A[7:0] is missing a )");
+        fails("A[7:0] as ()", "The expression for A[7:0] is empty: use x for the field's value");
+        fails("A[1:0] as {4 big}", "The name big is for 4, which doesn't fit in A[1:0]'s 2 bits");
+        fails("A[1:0] as {zero}", "Can't read 'zero' in the names for A[1:0]: write them as {0 idle, 1 rx}");
+        fails("A[11:0] as char", "char needs whole bytes; A[11:0] has 12 bits");
+        fails("A[7:0] as signed!", "Can't read '!' after A[7:0]'s view");
+    }
+
+    void FieldViewsShowValues()
+    {
+        // Each on its own, since some cover the same bits.
+        std::vector<Field> fields;
+        for (const char *spec : {"IP[31:0] as ip4", "T[31:0] as time", "MS[63:0] as time_ms", "M[47:0] as mac",
+                                 "S[7:0] as signed", "C[15:0] as char", "N[1:0] as {1 rx}",
+                                 "E[11:0] as (x * 0.0625 - 40) \"°C\"", "P[7:0] as (x * (PRE + 1)) PRE[9:8]"})
+        {
+            fields.push_back(ParseLayout(spec).front());
+        }
+        const auto view = [&](size_t i, uint64_t value, std::map<std::string, uint64_t, std::less<>> values = {}) {
+            return FormatView(fields[i], value, values).text;
+        };
+        QCOMPARE(view(0, 0xC0A8010A), std::string("192.168.1.10"));
+        QCOMPARE(view(1, 1765634709), std::string("2025-12-13 14:05:09 UTC"));
+        QCOMPARE(view(2, 1765634709250), std::string("2025-12-13 14:05:09.250 UTC"));
+        QCOMPARE(view(3, 0x001122AABBCC), std::string("00:11:22:aa:bb:cc"));
+        QCOMPARE(view(4, 0xF4), std::string("-12"));
+        QCOMPARE(view(5, 0x4101), std::string("'A\\x01'"));
+        QCOMPARE(view(6, 1), std::string("rx"));
+        QCOMPARE(view(6, 2), std::string("2"));
+        QCOMPARE(view(7, 1008), std::string("23 °C"));
+        QCOMPARE(view(7, 1016), std::string("23.5 °C"));
+        QCOMPARE(view(8, 10, {{"PRE", 3}}), std::string("40"));
+        // The local time is given too, for a time.
+        QVERIFY(!FormatView(fields[1], 0, {}).local.empty());
+
+        // Typed in each view's form, where it has one.
+        QCOMPARE(ParseViewValue(fields[0], "10.0.0.1"), std::optional<uint64_t>(0x0A000001));
+        QCOMPARE(ParseViewValue(fields[0], "10.0.0.256"), std::optional<uint64_t>());
+        QCOMPARE(ParseViewValue(fields[0], "0x0A000001"), std::optional<uint64_t>());
+        QCOMPARE(ParseViewValue(fields[1], "2025-12-13 14:05:09 UTC"), std::optional<uint64_t>(1765634709));
+        QCOMPARE(ParseViewValue(fields[1], "2025-12-13T14:05Z"), std::optional<uint64_t>(1765634700));
+        QCOMPARE(ParseViewValue(fields[1], "2025-12-13"), std::optional<uint64_t>(1765584000));
+        QCOMPARE(ParseViewValue(fields[2], "2025-12-13 14:05:09.250"), std::optional<uint64_t>(1765634709250));
+        QCOMPARE(ParseViewValue(fields[3], "00:11:22:AA:BB:CC"), std::optional<uint64_t>(0x001122AABBCC));
+        QCOMPARE(ParseViewValue(fields[5], "'AB'"), std::optional<uint64_t>(0x4142));
+        QCOMPARE(ParseViewValue(fields[6], "RX"), std::optional<uint64_t>(1));
+        QCOMPARE(ParseViewValue(fields[7], "23"), std::optional<uint64_t>());
+    }
+
     void BuiltInLayoutsRead()
     {
         for (const Layout &layout : BuiltInLayouts())

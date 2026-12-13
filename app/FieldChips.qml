@@ -216,7 +216,9 @@ Item {
 
                 required property var modelData
                 readonly property bool flag: modelData.width === 1
-                readonly property bool set: flag && modelData.dec === "1"
+                // Shown through a view, as an address or a time, in place of the number.
+                readonly property bool viewed: (modelData.view ?? "") !== ""
+                readonly property bool set: flag && !viewed && modelData.dec === "1"
                 readonly property color tint: fieldChips.tints[modelData.color % 4] ?? theme.accent
 
                 objectName: "field " + modelData.name
@@ -242,9 +244,18 @@ Item {
                         font.bold: chip.set
                         color: chip.flag ? (chip.set ? theme.foreground : theme.muted) : theme.faint
                     }
+                    // What its view makes of it; it takes the room the text needs.
+                    Text {
+                        visible: chip.viewed
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: chip.modelData.view ?? ""
+                        font.family: "monospace"
+                        font.pixelSize: 13 * theme.textScale
+                        color: (chip.modelData.viewError ?? "") !== "" ? theme.red : theme.foreground
+                    }
                     // The value, at the widest it can be, so the chips don't move as it changes.
                     Text {
-                        visible: !chip.flag
+                        visible: !chip.flag && !chip.viewed
                         anchors.verticalCenter: parent.verticalCenter
                         width: digit.advanceWidth * fieldChips.valueChars(chip.modelData.width)
                         horizontalAlignment: Text.AlignRight
@@ -268,7 +279,7 @@ Item {
                 }
                 TapHandler {
                     onTapped: {
-                        if (chip.flag) {
+                        if (chip.flag && !chip.viewed) {
                             // Flipping it makes the chips anew, this one too: after this handler.
                             const bit = chip.modelData.low;
                             Qt.callLater(() => calculator.FlipBit(bit));
@@ -279,12 +290,19 @@ Item {
                 }
                 ToolTip.visible: chipHover.hovered && !valueEditor.opened
                 ToolTip.text: chip.modelData.name + "  ·  "
-                              + (chip.flag ? "bit " + chip.modelData.low + "  ·  click to flip"
+                              + (chip.viewed ? (chip.flag ? "bit " + chip.modelData.low
+                                                          : "bits " + chip.modelData.high + ":" + chip.modelData.low)
+                                               + "  ·  " + chip.modelData.value + "  ·  click to set"
+                                               + (chip.modelData.local !== "" ? "\n" + chip.modelData.local : "")
+                                               + (chip.modelData.viewError !== "" ? "\n" + chip.modelData.viewError : "")
+                                               + (chip.modelData.changed ? "\nwas " + chip.modelData.wasView + " when pinned" : "")
+                                               + (chip.modelData.clipped ? "\nIts higher bits are above the word" : "")
+                               : chip.flag ? "bit " + chip.modelData.low + "  ·  click to flip"
                                            : "bits " + chip.modelData.high + ":" + chip.modelData.low
                                              + (calculator.radix !== 10 ? "  ·  " + chip.modelData.dec : "")
                                              + "  ·  click to set")
-                              + (chip.modelData.changed ? "\nwas " + chip.modelData.was + " when pinned" : "")
-                              + (chip.modelData.clipped ? "\nIts higher bits are above the word" : "")
+                              + (!chip.viewed && chip.modelData.changed ? "\nwas " + chip.modelData.was + " when pinned" : "")
+                              + (!chip.viewed && chip.modelData.clipped ? "\nIts higher bits are above the word" : "")
                 ToolTip.delay: 500
             }
         }
@@ -308,7 +326,8 @@ Item {
             const below = chip.mapToItem(fieldChips, 0, chip.height + 4 * theme.textScale);
             x = Math.max(0, Math.min(below.x, fieldChips.width - width));
             y = below.y;
-            valueInput.text = chip.modelData.value;
+            // In the view's own form when that can be typed back.
+            valueInput.text = chip.modelData.typesView ? chip.modelData.view : chip.modelData.value;
             // Focus goes with the popup as it opens, so typing at once isn't lost; the selection
             // is made after it, since Qt 6.4 drops one made before.
             valueInput.focus = true;
@@ -316,7 +335,7 @@ Item {
             valueInput.selectAll();
         }
 
-        width: 220 * theme.textScale
+        width: 260 * theme.textScale
         padding: 8 * theme.textScale
         background: Rectangle {
             radius: theme.radius

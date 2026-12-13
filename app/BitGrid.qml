@@ -85,7 +85,8 @@ ColumnLayout {
     // How the details name a field: its name, its bits if more than one, and its value.
     function fieldText(field) {
         return !field ? "" : field.name + (field.width > 1 ? " [" + field.high + ":" + field.low + "] = "
-                                                                     + field.value : "");
+                                                                     + ((field.view ?? "") !== "" ? field.view : field.value)
+                                                    : "");
     }
 
     spacing: 8 * theme.textScale

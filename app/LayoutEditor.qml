@@ -80,6 +80,16 @@ Popup {
             font.pixelSize: 11 * theme.textScale
             color: theme.faint
         }
+        // How to show a field as more than a number.
+        Text {
+            Layout.fillWidth: true
+            Layout.preferredWidth: 1
+            wrapMode: Text.WordWrap
+            text: "After a field, \"as\" shows it another way: ip4, mac, time (UTC), time_ms, signed, char, "
+                  + "{0 idle, 1 rx}, or (x * 0.5 - 40) \"°C\", where x is its value and other fields go by name"
+            font.pixelSize: 11 * theme.textScale
+            color: theme.faint
+        }
         InputBox {
             id: specField
 
@@ -114,7 +124,8 @@ Popup {
                 delegate: Rectangle {
                     required property var modelData
 
-                    width: chipText.implicitWidth + 12 * theme.textScale
+                    // No wider than the editor; a long error is cut short here and given in full below.
+                    width: Math.min(chipText.implicitWidth + 12 * theme.textScale, parent.width)
                     height: chipText.implicitHeight + 6 * theme.textScale
                     radius: Math.min(4, theme.radius)
                     color: {
@@ -126,14 +137,33 @@ Popup {
                         id: chipText
 
                         anchors.centerIn: parent
+                        width: Math.min(implicitWidth, parent.width - 12 * theme.textScale)
+                        elide: Text.ElideRight
+                        // With what its view makes of the result now, so a wrong one shows.
                         text: modelData.name + " " + (modelData.high === modelData.low ? modelData.low
                                                       : modelData.high + ":" + modelData.low)
+                              + (modelData.view !== "" ? "  →  " + modelData.view : "")
+                              + (modelData.viewError !== "" ? "  " + modelData.viewError : "")
                         font.family: "monospace"
                         font.pixelSize: 11 * theme.textScale
-                        color: theme.foreground
+                        color: modelData.viewError !== "" ? theme.red : theme.foreground
                     }
                 }
             }
+        }
+        // Why a view can't be worked out for the result now, in full.
+        Text {
+            readonly property string errors: (editor.check.fields ?? [])
+                .filter(field => field.viewError !== "")
+                .map(field => field.name + ": " + field.viewError).join("\n")
+
+            Layout.fillWidth: true
+            Layout.preferredWidth: 1
+            visible: editor.check.specError === "" && errors !== ""
+            wrapMode: Text.WordWrap
+            text: errors
+            font.pixelSize: 11 * theme.textScale
+            color: theme.red
         }
         RowLayout {
             Layout.fillWidth: true

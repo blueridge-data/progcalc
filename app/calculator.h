@@ -195,6 +195,9 @@ class Calculator : public QObject
     const progcalc::Layout *FindLayout(const QString &name) const;
     // The shown layout's fields, highest first, or none.
     std::vector<progcalc::Field> ShownFields() const;
+    // What field i of fields makes of bits through its view: {view, local, viewError}, all empty
+    // for a field without one.
+    static QVariantMap ViewOf(const std::vector<progcalc::Field> &fields, size_t i, uint64_t bits, int wordBits);
     // The pinned value's bits as the shown ones are; only while something is pinned.
     uint64_t PinBits() const;
     void SetPin(std::optional<progcalc::Value> pin, const QString &label);
