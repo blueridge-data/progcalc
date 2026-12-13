@@ -1,6 +1,11 @@
+#include "error.h"
+#include "evaluator.h"
 #include "word.h"
 
 #include <QtTest>
+
+#include <fstream>
+#include <sstream>
 
 using namespace progcalc;
 
@@ -39,8 +44,7 @@ class EngineTests : public QObject
         QTest::newRow("8-bit negative") << quint64{0x80} << 8 << qint64{-128};
         QTest::newRow("8-bit minus one") << quint64{0xFF} << 8 << qint64{-1};
         QTest::newRow("32-bit ignores upper bits") << quint64{0xABCD'FFFF'FFFE} << 32 << qint64{-2};
-        QTest::newRow("64-bit minimum") << quint64{0x8000'0000'0000'0000} << 64
-                                        << std::numeric_limits<qint64>::min();
+        QTest::newRow("64-bit minimum") << quint64{0x8000'0000'0000'0000} << 64 << std::numeric_limits<qint64>::min();
     }
 
     void AsSigned()
@@ -49,6 +53,85 @@ class EngineTests : public QObject
         QFETCH(int, bits);
         QFETCH(qint64, expected);
         QCOMPARE(progcalc::AsSigned(value, bits), expected);
+    }
+
+    void AssignmentNamesTheVariable()
+    {
+        const Evaluation evaluation = Evaluate("total = 2 + 3", Context{});
+        QCOMPARE(evaluation.assignedName.value_or(""), std::string("total"));
+        QCOMPARE(evaluation.value, quint64{5});
+        QVERIFY(!Evaluate("2 + 3", Context{}).assignedName);
+    }
+
+    // Every result generated from the Emacs progcalc.el by bin/reference, compared in one pass so
+    // all the differences show at once.
+    void MatchesEmacsReference()
+    {
+        std::ifstream file(REFERENCE_FILE);
+        QVERIFY2(file, "tests/reference/integer.tsv is missing: run bin/reference");
+
+        int lines = 0;
+        int mismatches = 0;
+        std::string line;
+        while (std::getline(file, line))
+        {
+            std::istringstream fields(line);
+            std::string radix, bits, sign, expression, expected, flags;
+            std::getline(fields, radix, '\t');
+            std::getline(fields, bits, '\t');
+            std::getline(fields, sign, '\t');
+            std::getline(fields, expression, '\t');
+            std::getline(fields, expected, '\t');
+            std::getline(fields, flags);
+
+            Context context;
+            context.radix = std::stoi(radix);
+            context.bits = std::stoi(bits);
+            context.isSigned = sign == "s";
+            context.variables = {{"mask", 0xFF00}, {"x", 5}};
+            context.ans = 42;
+            context.pin = 0x1234;
+
+            const std::string want = expected == "error" ? "error" : expected + " " + flags;
+            std::string got;
+            try
+            {
+                const Evaluation evaluation = Evaluate(expression, context);
+                std::vector<std::string> raised;
+                if (evaluation.flags.overflow)
+                {
+                    raised.push_back("overflow");
+                }
+                if (evaluation.flags.truncated)
+                {
+                    raised.push_back("truncated");
+                }
+                std::string joined = raised.empty() ? "-" : raised[0];
+                for (size_t i = 1; i < raised.size(); ++i)
+                {
+                    joined += "," + raised[i];
+                }
+                got = QString::number(evaluation.value, 16).toUpper().toStdString() + " " + joined;
+            }
+            catch (const Error &)
+            {
+                got = "error";
+            }
+
+            ++lines;
+            if (got != want)
+            {
+                ++mismatches;
+                if (mismatches <= 40)
+                {
+                    qWarning().noquote() << QString::fromStdString(radix + " " + bits + sign + "  " + expression +
+                                                                   "  want " + want + "  got " + got);
+                }
+            }
+        }
+
+        QVERIFY(lines > 0);
+        QCOMPARE(mismatches, 0);
     }
 };
 

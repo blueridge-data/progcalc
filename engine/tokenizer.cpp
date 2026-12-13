@@ -1,0 +1,286 @@
+#include "tokenizer.h"
+
+#include "error.h"
+
+#include <array>
+#include <cctype>
+#include <charconv>
+
+namespace progcalc
+{
+namespace
+{
+
+constexpr std::array<std::string_view, 9> TWO_CHAR_OPERATORS = {"<<", ">>", "<=", ">=", "==", "!=", "&&", "||", "**"};
+constexpr std::string_view ONE_CHAR_OPERATORS = "+-*/%&|^~!(),=<>";
+
+bool IsDigit(char c)
+{
+    return c >= '0' && c <= '9';
+}
+
+bool IsHexDigit(char c)
+{
+    return std::isxdigit(static_cast<unsigned char>(c)) != 0;
+}
+
+bool IsWordChar(char c)
+{
+    return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
+}
+
+std::string RadixName(int radix)
+{
+    switch (radix)
+    {
+    case 16:
+        return "HEX";
+    case 8:
+        return "OCT";
+    case 2:
+        return "BIN";
+    default:
+        return "DEC";
+    }
+}
+
+std::string ToLower(std::string_view text)
+{
+    std::string lower(text);
+    for (char &c : lower)
+    {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    return lower;
+}
+
+// Length of the float literal starting at pos, or 0 if there is none there:
+// digits '.' digits, with digits on at least one side, then an optional exponent and "f".
+size_t FloatLiteralLength(std::string_view text, size_t pos)
+{
+    size_t end = pos;
+    while (end < text.size() && IsDigit(text[end]))
+    {
+        ++end;
+    }
+    const bool digitsBefore = end > pos;
+    if (end >= text.size() || text[end] != '.')
+    {
+        return 0;
+    }
+    ++end;
+    const size_t fractionStart = end;
+    while (end < text.size() && IsDigit(text[end]))
+    {
+        ++end;
+    }
+    if (!digitsBefore && end == fractionStart)
+    {
+        return 0;
+    }
+
+    // The exponent only counts when it has digits; "1.e" is "1." followed by the name "e".
+    if (end < text.size() && (text[end] == 'e' || text[end] == 'E'))
+    {
+        size_t exponent = end + 1;
+        if (exponent < text.size() && (text[exponent] == '+' || text[exponent] == '-'))
+        {
+            ++exponent;
+        }
+        const size_t exponentDigits = exponent;
+        while (exponent < text.size() && IsDigit(text[exponent]))
+        {
+            ++exponent;
+        }
+        if (exponent > exponentDigits)
+        {
+            end = exponent;
+        }
+    }
+
+    if (end < text.size() && (text[end] == 'f' || text[end] == 'F'))
+    {
+        ++end;
+    }
+    return end - pos;
+}
+
+Token FloatToken(std::string_view text)
+{
+    Token token{TokenKind::Float, std::string(text)};
+    token.single = text.back() == 'f' || text.back() == 'F';
+    const std::string_view number = token.single ? text.substr(0, text.size() - 1) : text;
+
+    // from_chars ignores the locale, unlike strtod, which Qt's setlocale call would make read
+    // "1.5" as 1 in a locale that writes decimal commas. A single-precision literal is read
+    // straight into a float, so it is rounded once rather than through a double.
+    const char *first = number.data();
+    const char *last = number.data() + number.size();
+    std::from_chars(first, last, token.doubleValue);
+    if (token.single)
+    {
+        std::from_chars(first, last, token.singleValue);
+    }
+    return token;
+}
+
+int DigitValue(char c)
+{
+    if (c >= '0' && c <= '9')
+    {
+        return c - '0';
+    }
+    if (c >= 'a' && c <= 'z')
+    {
+        return 10 + (c - 'a');
+    }
+    return -1;
+}
+
+Token IntegerToken(std::string_view text, int radix)
+{
+    std::string clean;
+    for (char c : ToLower(text))
+    {
+        if (c != '_')
+        {
+            clean += c;
+        }
+    }
+
+    // 0x, 0o and 0b win over the input base.
+    if (clean.size() >= 2 && clean[0] == '0' && (clean[1] == 'x' || clean[1] == 'o' || clean[1] == 'b'))
+    {
+        radix = clean[1] == 'x' ? 16 : clean[1] == 'o' ? 8 : 2;
+        clean.erase(0, 2);
+    }
+
+    // C suffixes such as u, ul, ull and z are dropped, when they follow a digit.
+    size_t suffix = clean.size();
+    while (suffix > 0 && (clean[suffix - 1] == 'u' || clean[suffix - 1] == 'l' || clean[suffix - 1] == 'z'))
+    {
+        --suffix;
+    }
+    if (suffix < clean.size() && suffix > 0 && DigitValue(clean[suffix - 1]) >= 0 && DigitValue(clean[suffix - 1]) < 16)
+    {
+        clean.erase(suffix);
+    }
+
+    if (clean.empty())
+    {
+        throw Error("Incomplete number '" + std::string(text) + "'");
+    }
+
+    Token token{TokenKind::Integer, std::string(text)};
+    const uint64_t base = static_cast<uint64_t>(radix);
+    for (char c : clean)
+    {
+        const int digit = DigitValue(c);
+        if (digit < 0 || digit >= radix)
+        {
+            const char shown = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+            throw Error("'" + std::string(1, shown) + "' is not a " + RadixName(radix) + " digit");
+        }
+        // Unsigned arithmetic wraps, which keeps exactly the low 64 bits; the overflow check
+        // records that higher bits were lost.
+        uint64_t next;
+        if (__builtin_mul_overflow(token.integer, base, &next) ||
+            __builtin_add_overflow(next, static_cast<uint64_t>(digit), &next))
+        {
+            token.exceeds64Bits = true;
+        }
+        token.integer = token.integer * base + static_cast<uint64_t>(digit);
+    }
+    return token;
+}
+
+bool FollowedByCall(std::string_view text, size_t end)
+{
+    while (end < text.size() && (text[end] == ' ' || text[end] == '\t'))
+    {
+        ++end;
+    }
+    return end < text.size() && text[end] == '(';
+}
+
+bool AllHexDigits(std::string_view word)
+{
+    for (char c : word)
+    {
+        if (!IsHexDigit(c) && c != '_')
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+} // namespace
+
+std::vector<Token> Tokenize(std::string_view text, int radix)
+{
+    std::vector<Token> tokens;
+    size_t pos = 0;
+
+    while (pos < text.size())
+    {
+        const char c = text[pos];
+        const std::string_view two = text.substr(pos, 2);
+
+        if (c == ' ' || c == '\t' || c == '\n')
+        {
+            ++pos;
+            continue;
+        }
+
+        bool isTwoCharOperator = false;
+        for (std::string_view op : TWO_CHAR_OPERATORS)
+        {
+            isTwoCharOperator = isTwoCharOperator || two == op;
+        }
+        if (isTwoCharOperator)
+        {
+            tokens.push_back(Token{TokenKind::Operator, std::string(two)});
+            pos += 2;
+            continue;
+        }
+
+        if (const size_t length = FloatLiteralLength(text, pos); length > 0)
+        {
+            tokens.push_back(FloatToken(text.substr(pos, length)));
+            pos += length;
+            continue;
+        }
+
+        if (ONE_CHAR_OPERATORS.find(c) != std::string_view::npos)
+        {
+            tokens.push_back(Token{TokenKind::Operator, std::string(1, c)});
+            ++pos;
+            continue;
+        }
+
+        if (IsWordChar(c))
+        {
+            size_t end = pos;
+            while (end < text.size() && IsWordChar(text[end]))
+            {
+                ++end;
+            }
+            const std::string_view word = text.substr(pos, end - pos);
+
+            // A word is a number if it starts with a digit, or in HEX mode if it is all hex
+            // digits and isn't a function call. Otherwise it is a name.
+            const bool isNumber =
+                IsDigit(word[0]) || (radix == 16 && word[0] != '_' && AllHexDigits(word) && !FollowedByCall(text, end));
+            tokens.push_back(isNumber ? IntegerToken(word, radix) : Token{TokenKind::Name, std::string(word)});
+            pos = end;
+            continue;
+        }
+
+        throw Error("Unexpected '" + std::string(1, c) + "'");
+    }
+
+    return tokens;
+}
+
+} // namespace progcalc

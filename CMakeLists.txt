@@ -14,7 +14,13 @@ qt_standard_project_setup()
 add_compile_options(-Wall -Wextra -Wpedantic)
 
 # The calculator engine: plain C++17, no Qt.
-add_library(progcalc_engine STATIC engine/word.cpp)
+add_library(progcalc_engine STATIC
+    engine/evaluator.cpp
+    engine/ieee754.cpp
+    engine/parser.cpp
+    engine/tokenizer.cpp
+    engine/word.cpp
+)
 target_include_directories(progcalc_engine PUBLIC engine)
 
 # The window, as a library so the tests load the same QML the app does.
@@ -40,6 +46,7 @@ enable_testing()
 
 qt_add_executable(engine_tests tests/engine_tests.cpp)
 target_link_libraries(engine_tests PRIVATE progcalc_engine Qt6::Test)
+target_compile_definitions(engine_tests PRIVATE REFERENCE_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/reference/integer.tsv")
 add_test(NAME engine_tests COMMAND engine_tests)
 
 qt_add_executable(app_tests tests/app_tests.cpp)
