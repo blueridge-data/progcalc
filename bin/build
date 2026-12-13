@@ -1,0 +1,20 @@
+#!/bin/bash
+# Builds and tests progcalc in a toolchain container: bin/build [ubuntu|arch]
+set -euo pipefail
+
+TARGET=${1:-ubuntu}
+case $TARGET in
+  ubuntu | arch) ;;
+  *) echo "Usage: bin/build [ubuntu|arch]" >&2; exit 1 ;;
+esac
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+IMAGE=progcalc-$TARGET
+
+docker build -q -t "$IMAGE" -f "$ROOT/docker/$TARGET.Dockerfile" "$ROOT/docker" >/dev/null
+
+# Tests run with no display, so Qt renders offscreen.
+docker run --rm -u "$(id -u):$(id -g)" -v "$ROOT:/src" -w /src -e QT_QPA_PLATFORM=offscreen "$IMAGE" \
+  sh -c "cmake -S . -B build/$TARGET -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+    && cmake --build build/$TARGET \
+    && ctest --test-dir build/$TARGET --output-on-failure"
