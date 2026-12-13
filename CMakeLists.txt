@@ -37,6 +37,9 @@ set(PROGCALC_QML
     app/HistoryList.qml
     app/VariableList.qml
     app/FieldList.qml
+    app/InputBox.qml
+    app/LayoutEditor.qml
+    app/TextButton.qml
     app/Pill.qml
     app/SegmentedControl.qml
     app/ShortcutsOverlay.qml

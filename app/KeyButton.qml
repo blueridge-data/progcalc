@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 
 // One key of the keypad. Keys never take focus, so typing always goes to the entry.
 Rectangle {
@@ -10,6 +11,8 @@ Rectangle {
     // digit, operator, function, action or equals: how strongly the key is drawn.
     property string kind: "digit"
     property bool available: true
+    // What the key does and how to type it, shown on hover.
+    property string tip: ""
 
     signal activated
 
@@ -39,11 +42,12 @@ Rectangle {
             font.bold: key.kind === "equals"
             color: key.kind === "equals" ? theme.accentForeground
                  : key.kind === "operator" ? theme.accent
-                 : key.kind === "function" || key.kind === "action" ? theme.muted
+                 : key.kind === "function" || key.kind === "action" ? theme.foreground
                  : theme.foreground
         }
+        // Only where there is room for it under the label.
         Text {
-            visible: key.hint !== ""
+            visible: key.hint !== "" && key.height >= 32 * theme.textScale
             anchors.horizontalCenter: parent.horizontalCenter
             text: key.hint
             font.family: "monospace"
@@ -64,4 +68,7 @@ Rectangle {
         enabled: key.available
         onTapped: key.activated()
     }
+    ToolTip.visible: hover.hovered && tip !== ""
+    ToolTip.text: tip
+    ToolTip.delay: 500
 }

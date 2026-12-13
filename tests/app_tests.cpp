@@ -86,12 +86,7 @@ class AppTests : public QObject
         calculator.ToggleReal();
         calculator.SetInput("x = 5");
         calculator.Commit();
-        QObject *root = engine.rootObjects().value(0);
-        for (int panel : {1, 2, 0})
-        {
-            root->setProperty("panel", panel);
-            QTest::qWait(20);
-        }
+        QTest::qWait(20);
         calculator.ForgetVariable("x");
 
         QObject *shortcuts = engine.rootObjects().value(0)->findChild<QObject *>("shortcuts");
@@ -177,17 +172,14 @@ class AppTests : public QObject
         calculator.Commit();
         calculator.SetInput("");
         QObject *root = engine.rootObjects().value(0);
-        root->setProperty("panel", 1);
         save("history");
         root->findChild<QObject *>("clearHistory")->setProperty("confirming", true);
         save("history-clear");
         root->findChild<QObject *>("clearHistory")->setProperty("confirming", false);
-        root->setProperty("panel", 2);
-        save("variables");
 
-        // The fields of a layout, an empty one, and one being written.
+        // The fields of a layout, the picker, a field's value being typed, and a layout being
+        // written.
         calculator.SetBits(32);
-        root->setProperty("panel", 3);
         save("fields-empty");
         calculator.SetLayoutName("x86 EFLAGS");
         calculator.SetInput("0x3246");
@@ -199,23 +191,37 @@ class AppTests : public QObject
         bitPad->setProperty("highlightLow", -1);
         QObject *fieldList = root->findChild<QObject *>("fieldList");
         QVERIFY(fieldList);
+        QObject *layoutMenu = root->findChild<QObject *>("layoutMenu");
+        QVERIFY(layoutMenu);
+        QMetaObject::invokeMethod(layoutMenu, "open");
+        QTest::qWait(300);
+        save("fields-picker");
+        QMetaObject::invokeMethod(layoutMenu, "close");
+        QTest::qWait(300);
+        auto *iopl = FindItem(window->contentItem(), "field IOPL");
+        QVERIFY(iopl);
+        QTest::mouseClick(window, Qt::LeftButton, {},
+                          iopl->mapToScene(QPointF(iopl->width() / 2, iopl->height() / 2)).toPoint());
+        QTest::qWait(300);
+        save("fields-value");
+        QMetaObject::invokeMethod(root->findChild<QObject *>("fieldEditor"), "close");
+        QTest::qWait(300);
         QMetaObject::invokeMethod(fieldList, "write", Q_ARG(QVariant, "UART control"),
                                   Q_ARG(QVariant, "EN[0] MODE[3:1] DIV[15:8]"), Q_ARG(QVariant, ""));
+        QTest::qWait(300);
         save("fields-writing");
         QMetaObject::invokeMethod(fieldList, "write", Q_ARG(QVariant, "UART control"),
                                   Q_ARG(QVariant, "EN[0] MODE[3:1] DIV[15:3]"), Q_ARG(QVariant, ""));
+        QTest::qWait(300);
         save("fields-writing-error");
-        QMetaObject::invokeMethod(fieldList, "stopWriting");
+        QMetaObject::invokeMethod(root->findChild<QObject *>("layoutEditor"), "close");
+        QTest::qWait(300);
         calculator.SetInput("");
-        root->setProperty("panel", 0);
 
         calculator.SetRadix(10);
         calculator.ToggleReal();
         calculator.SetInput("(1/255)*45");
         save("real");
-        root->setProperty("panel", 3);
-        save("fields-real");
-        root->setProperty("panel", 0);
 
         QMetaObject::invokeMethod(engine.rootObjects().value(0)->findChild<QObject *>("shortcuts"), "open");
         // Past the overlay's opening animation.
@@ -263,7 +269,7 @@ class AppTests : public QObject
         pad->setProperty("selectionLow", -1);
         calculator.SetBits(64);
         calculator.SetInput("-1");
-        auto *panels = window->findChild<QQuickItem *>("panels");
+        auto *panels = window->findChild<QQuickItem *>("operations");
         QVERIFY(panels);
         const auto panelsTop = [&] { return panels->mapToScene(QPointF(0, 0)).y(); };
         pad->setProperty("hoveredBit", -1);
@@ -312,7 +318,6 @@ class AppTests : public QObject
         QVERIFY(QTest::qWaitForWindowExposed(window));
         calculator.SetRadix(16);
         calculator.SetInput("0xF0F");
-        window->setProperty("panel", 3);
         QTest::qWait(50);
 
         // keyClicks takes only widgets.
@@ -332,9 +337,9 @@ class AppTests : public QObject
         QTest::keyClick(window, Qt::Key_Return);
         QTest::qWait(20);
         QCOMPARE(calculator.LayoutName(), QString("UART"));
-        QVERIFY(!fieldList->property("writing").toBool());
+        QTRY_VERIFY(!window->findChild<QObject *>("layoutEditor")->property("visible").toBool());
 
-        auto *value = FindItem(window->contentItem(), "value DIV");
+        auto *value = FindItem(window->contentItem(), "field DIV");
         QVERIFY(value);
         QTRY_VERIFY(value->isVisible());
         QTest::mouseClick(window, Qt::LeftButton, {},
@@ -345,7 +350,8 @@ class AppTests : public QObject
         QTest::keyClick(window, Qt::Key_Return);
         QCOMPARE(calculator.Input(), QString("A5F"));
         // Too wide for 8 bits: nothing changes. Setting the field made the rows again.
-        value = FindItem(window->contentItem(), "value DIV");
+        QTRY_VERIFY(!window->findChild<QObject *>("fieldEditor")->property("visible").toBool());
+        value = FindItem(window->contentItem(), "field DIV");
         QVERIFY(value);
         QTest::mouseClick(window, Qt::LeftButton, {},
                           value->mapToScene(QPointF(value->width() / 2, value->height() / 2)).toPoint());
@@ -354,18 +360,67 @@ class AppTests : public QObject
         QTest::keyClick(window, Qt::Key_Return);
         QCOMPARE(calculator.Input(), QString("A5F"));
         QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!window->findChild<QObject *>("fieldEditor")->property("visible").toBool());
 
         // A flag flips with a click, and again: each click makes the rows anew, the clicked one
         // too.
         for (const char *expected : {"A5E", "A5F"})
         {
-            auto *flag = FindItem(window->contentItem(), "flag EN");
+            auto *flag = FindItem(window->contentItem(), "field EN");
             QVERIFY(flag);
             QTest::mouseClick(window, Qt::LeftButton, {},
                               flag->mapToScene(QPointF(flag->width() / 2, flag->height() / 2)).toPoint());
             QTest::qWait(20);
             QCOMPARE(calculator.Input(), QString(expected));
         }
+    }
+
+    // A function key calls the function on the selection, or else on the whole entry, or else on
+    // ans, and leaves the cursor where the next argument goes.
+    void FunctionKeysCallOnWhatThereIs()
+    {
+        QTemporaryDir themeDirectory;
+        Theme theme(nullptr, themeDirectory.path(), {}, {}, false);
+        Calculator calculator;
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("calculator", &calculator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.load(QUrl("qrc:/Progcalc/Main.qml"));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(window);
+        QObject *entry = window->findChild<QObject *>("entry");
+        QVERIFY(entry);
+        const auto call = [&](const char *name, int arity, bool wraps) {
+            QMetaObject::invokeMethod(window, "call", Q_ARG(QVariant, name), Q_ARG(QVariant, arity),
+                                      Q_ARG(QVariant, wraps));
+        };
+        const auto cursor = [&] { return entry->property("cursorPosition").toInt(); };
+
+        // Nothing yet: an empty call, the cursor inside.
+        call("bit", 1, false);
+        QCOMPARE(calculator.Input(), QString("bit()"));
+        QCOMPARE(cursor(), 4);
+
+        // The whole entry; the cursor after the call, or at the next argument.
+        calculator.SetInput("0xF0 + 1");
+        call("popcount", 1, true);
+        QCOMPARE(calculator.Input(), QString("popcount(0xF0 + 1)"));
+        QCOMPARE(cursor(), 18);
+        calculator.SetInput("0xF0");
+        call("rol", 2, true);
+        QCOMPARE(calculator.Input(), QString("rol(0xF0, )"));
+        QCOMPARE(cursor(), 10);
+
+        // The selection only.
+        calculator.SetInput("1 + 0xF0");
+        QMetaObject::invokeMethod(entry, "select", Q_ARG(int, 4), Q_ARG(int, 8));
+        call("clz", 1, true);
+        QCOMPARE(calculator.Input(), QString("1 + clz(0xF0)"));
+
+        // An empty entry after a result works on ans.
+        calculator.Commit();
+        call("bswap", 1, true);
+        QCOMPARE(calculator.Input(), QString("bswap(ans)"));
     }
 
     void LayoutsShowTheirFields()
@@ -706,7 +761,6 @@ class AppTests : public QObject
         QVERIFY(QTest::qWaitForWindowExposed(window));
         calculator.SetInput("1 + 1");
         calculator.Commit();
-        window->setProperty("panel", 1);
         QTest::qWait(50);
 
         auto *button = window->findChild<QQuickItem *>("clearHistory");

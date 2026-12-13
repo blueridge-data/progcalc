@@ -40,6 +40,9 @@ ColumnLayout {
     property int highlightHigh: -1
     property int highlightLow: -1
 
+    // Done with the keyboard in the fields; the entry can have it back.
+    signal done
+
     // What the details line reads. Naming bits ties it to the value, so it follows every change.
     readonly property var details: bits.length === 0 ? ({})
                                  : hasSelection ? calculator.BitRange(selectionHigh, selectionLow)
@@ -95,6 +98,11 @@ ColumnLayout {
 
     spacing: 8 * theme.textScale
     onWordBitsChanged: clearSelection()
+    // A chip hovered as the fields are made anew never says it was left.
+    onFieldsChanged: {
+        highlightHigh = -1;
+        highlightLow = -1;
+    }
 
     // One label and value of the details, as rich text: a value is a link, and clicking it copies
     // it. Empty values are left out.
@@ -369,6 +377,20 @@ ColumnLayout {
             }
             onExited: pad.hoveredBit = -1
         }
+    }
+
+    // The layout picker and the fields.
+    FieldList {
+        objectName: "fieldList"
+        Layout.fillWidth: true
+        // Its height follows its width; it mustn't feed a width back to the layout.
+        Layout.preferredWidth: 1
+        tints: pad.fieldTints
+        onHighlighted: (high, low) => {
+            pad.highlightHigh = high;
+            pad.highlightLow = low;
+        }
+        onFinished: pad.done()
     }
 
     // The details: the selection read as a number, or the bit under the pointer, centred under

@@ -135,9 +135,10 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
                 horizontalAlignment: list.count === 0 ? Text.AlignHCenter : Text.AlignLeft
-                wrapMode: Text.WordWrap
-                text: list.count === 0 ? "Nothing yet. Press Enter or = and the expression and its result are kept here, between runs too."
-                                       : "click an expression to reuse it  ·  a result to type it"
+                wrapMode: list.count === 0 ? Text.WordWrap : Text.NoWrap
+                elide: Text.ElideRight
+                text: list.count === 0 ? "Nothing yet. Press Enter and the expression and its result are kept here, between runs too."
+                                       : "click to reuse  ·  click a result to type it"
                 font.pixelSize: (list.count === 0 ? 13 : 11) * theme.textScale
                 color: theme.faint
             }

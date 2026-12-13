@@ -7,8 +7,6 @@ ApplicationWindow {
     id: window
 
     readonly property real textScale: theme.textScale
-    // What fills the bottom of the window: 0 the keys, 1 the history, 2 the variables.
-    property int panel: 0
 
     // Types at the cursor, over any selection. An operator on an empty entry continues from the
     // last result, as typing one does.
@@ -31,47 +29,36 @@ ApplicationWindow {
         calculator.input = entry.text;
     }
 
-    function act(action) {
-        switch (action) {
-        case "equals":
-            calculator.Commit();
-            break;
-        case "clear":
-            calculator.Clear();
-            break;
-        case "ans":
-            type("ans");
-            break;
-        case "negate": {
-            const current = entry.text.trim() !== "" ? entry.text.trim()
-                          : calculator.hasCommitted ? calculator.AnsEntryForm() : "";
-            entry.text = current === "" ? "-" : "-(" + current + ")";
-            entry.cursorPosition = entry.text.length;
-            calculator.input = entry.text;
-            break;
+    // Calls a function on what there is: the selection, or else the whole entry, or else ans.
+    // One that takes no value to work on (wraps false) only wraps a selection. The cursor is left
+    // where the next argument goes, or after the call when there is none.
+    function call(name, arity, wraps) {
+        let start = entry.cursorPosition;
+        let end = start;
+        let inner = "";
+        if (entry.selectedText !== "") {
+            start = entry.selectionStart;
+            end = entry.selectionEnd;
+            inner = entry.selectedText.trim();
+        } else if (wraps && entry.text.trim() !== "") {
+            start = 0;
+            end = entry.text.length;
+            inner = entry.text.trim();
+        } else if (wraps && entry.text.trim() === "" && calculator.hasCommitted) {
+            start = 0;
+            end = entry.text.length;
+            inner = "ans";
         }
-        case "backspace":
-            if (entry.selectedText !== "") {
-                entry.remove(entry.selectionStart, entry.selectionEnd);
-            } else {
-                // Operators are typed with spaces around them; they go with the operator.
-                const end = entry.cursorPosition;
-                let start = end;
-                while (start > 0 && entry.text[start - 1] === " ")
-                    --start;
-                if (start > 0)
-                    --start;
-                while (start > 0 && entry.text[start - 1] === " ")
-                    --start;
-                entry.remove(start, end);
-            }
-            calculator.input = entry.text;
-            break;
-        }
+        const head = name + "(" + inner + (inner !== "" && arity > 1 ? ", " : "");
+        entry.remove(start, end);
+        entry.insert(start, head + ")");
+        entry.cursorPosition = start + head.length + (inner !== "" && arity === 1 ? 1 : 0);
+        calculator.input = entry.text;
         entry.forceActiveFocus();
     }
 
-    width: 480
+    // Wide enough for the history beside the operations.
+    width: 560
     height: 860
     minimumWidth: 440
     minimumHeight: 760
@@ -111,22 +98,6 @@ ApplicationWindow {
     Shortcut {
         sequence: "Alt+R"
         onActivated: calculator.ToggleReal()
-    }
-    Shortcut {
-        sequence: "Ctrl+1"
-        onActivated: window.panel = 0
-    }
-    Shortcut {
-        sequence: "Ctrl+2"
-        onActivated: window.panel = 1
-    }
-    Shortcut {
-        sequence: "Ctrl+3"
-        onActivated: window.panel = 2
-    }
-    Shortcut {
-        sequence: "Ctrl+4"
-        onActivated: window.panel = 3
     }
     Shortcut {
         sequences: ["F1", "Ctrl+?", "Ctrl+/"]
@@ -234,6 +205,7 @@ ApplicationWindow {
                     TextInput {
                         id: entry
 
+                        objectName: "entry"
                         anchors.fill: parent
                         horizontalAlignment: TextInput.AlignRight
                         clip: true
@@ -307,7 +279,7 @@ ApplicationWindow {
                         horizontalAlignment: Text.AlignRight
                         visible: entry.text === ""
                         text: calculator.lastExpression !== "" ? calculator.lastExpression + " ="
-                                                               : "type an expression, or use the keys"
+                                                               : "type an expression"
                         elide: Text.ElideLeft
                         font: entry.font
                         color: theme.faint
@@ -429,41 +401,43 @@ ApplicationWindow {
             objectName: "bitPad"
             Layout.fillWidth: true
             Layout.fillHeight: false
+            onDone: entry.forceActiveFocus()
         }
 
-        // The keys, the history, the variables or the layout's fields, in the same place.
-        SegmentedControl {
-            Layout.alignment: Qt.AlignHCenter
+        VariableList {
+            Layout.fillWidth: true
+            // Its height follows its width; it mustn't feed a width back to the layout.
+            Layout.preferredWidth: 1
             Layout.topMargin: 2 * window.textScale
-            options: [
-                { label: "Keys", value: 0, hint: "Ctrl+1" },
-                { label: "History" + (calculator.history.length > 0 ? "  " + calculator.history.length : ""),
-                  value: 1, hint: "Ctrl+2" },
-                // Not counting ans, which is always there.
-                { label: "Variables" + (calculator.variables.length > 1 ? "  " + (calculator.variables.length - 1) : ""),
-                  value: 2, hint: "Ctrl+3" },
-                { label: "Fields", value: 3, hint: "Bit-field layouts  ·  Ctrl+4" }
-            ]
-            current: window.panel
-            onChosen: value => {
-                window.panel = value;
+            onInserted: text => {
+                window.insert(text);
                 entry.forceActiveFocus();
             }
         }
-        StackLayout {
-            objectName: "panels"
+
+        // The operations, with the history beside them.
+        RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            currentIndex: window.panel
+            spacing: 8 * window.textScale
 
             Keypad {
+                objectName: "operations"
+                Layout.fillWidth: false
+                Layout.fillHeight: true
+                Layout.alignment: Qt.AlignTop
                 onTyped: text => {
                     window.type(text);
                     entry.forceActiveFocus();
                 }
-                onActed: action => window.act(action)
+                onCalled: (name, arity, wraps) => window.call(name, arity, wraps)
             }
+
             HistoryList {
+                objectName: "history"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: 60 * window.textScale
                 onRecalled: index => {
                     calculator.RecallHistory(index);
                     entry.cursorPosition = entry.text.length;
@@ -473,22 +447,6 @@ ApplicationWindow {
                     window.insert(text);
                     entry.forceActiveFocus();
                 }
-            }
-            VariableList {
-                onInserted: text => {
-                    window.insert(text);
-                    entry.forceActiveFocus();
-                }
-            }
-            FieldList {
-                objectName: "fieldList"
-                tints: bitPad.fieldTints
-                onHighlighted: (high, low) => {
-                    bitPad.highlightHigh = high;
-                    bitPad.highlightLow = low;
-                }
-                onSelected: (high, low) => bitPad.select(high, low)
-                onFinished: entry.forceActiveFocus()
             }
         }
     }

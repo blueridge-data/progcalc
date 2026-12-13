@@ -1,122 +1,110 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Layouts
 
-// ans, then the variables by name, with their values in the current base. Clicking one types its
-// name at the cursor; × forgets a variable.
-Rectangle {
-    id: panel
+// ans, then the variables by name, as one line of chips with their values in the current base.
+// Clicking one types its name at the cursor; the × that hovering shows forgets a variable.
+Item {
+    id: variableList
 
     signal inserted(string text)
 
-    radius: theme.radius
-    color: theme.surface
-    border.color: theme.border
+    implicitHeight: flow.implicitHeight
 
-    ColumnLayout {
-        anchors.fill: parent
-        anchors.margins: 4 * theme.textScale
-        spacing: 4 * theme.textScale
+    Flow {
+        id: flow
 
-        ListView {
-            id: list
+        width: parent.width
+        spacing: 5 * theme.textScale
 
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            clip: true
+        Repeater {
             model: calculator.variables
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar {}
 
             delegate: Rectangle {
-                id: row
+                id: chip
 
                 required property var modelData
 
-                width: ListView.view.width
-                height: 36 * theme.textScale
+                objectName: "variable " + modelData.name
+                width: chipRow.implicitWidth + 14 * theme.textScale
+                height: 24 * theme.textScale
                 radius: Math.min(4, theme.radius)
-                color: rowHover.hovered ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.05)
-                                        : "transparent"
+                color: chipHover.hovered ? theme.border : "transparent"
+                border.color: theme.border
 
                 HoverHandler {
-                    id: rowHover
+                    id: chipHover
 
                     cursorShape: Qt.PointingHandCursor
                 }
                 TapHandler {
-                    onTapped: panel.inserted(row.modelData.name)
+                    onTapped: {
+                        if (!forgetHover.hovered)
+                            variableList.inserted(chip.modelData.name);
+                    }
                 }
-                ToolTip.visible: rowHover.hovered && !forgetHover.hovered
-                ToolTip.text: "Type " + row.modelData.name
+                ToolTip.visible: chipHover.hovered && !forgetHover.hovered
+                ToolTip.text: "Type " + chip.modelData.name + (chip.modelData.real ? "  ·  a real" : "")
                 ToolTip.delay: 600
 
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 10 * theme.textScale
-                    anchors.rightMargin: 6 * theme.textScale
-                    spacing: 8 * theme.textScale
+                Row {
+                    id: chipRow
+
+                    anchors.centerIn: parent
+                    spacing: 6 * theme.textScale
 
                     Text {
-                        Layout.preferredWidth: Math.min(implicitWidth, row.width * 0.4)
-                        text: row.modelData.name
-                        elide: Text.ElideRight
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: chip.modelData.name
                         font.family: "monospace"
-                        font.pixelSize: 14 * theme.textScale
-                        font.bold: row.modelData.ans
-                        color: row.modelData.ans ? theme.accent : theme.foreground
-                    }
-                    Pill {
-                        visible: row.modelData.real
-                        text: "real"
-                        tint: theme.blue
+                        font.pixelSize: 12 * theme.textScale
+                        font.bold: chip.modelData.ans
+                        color: chip.modelData.ans ? theme.accent : theme.foreground
                     }
                     Text {
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: 1
-                        horizontalAlignment: Text.AlignRight
-                        text: row.modelData.value
+                        anchors.verticalCenter: parent.verticalCenter
+                        // A long value is cut at the left, where its least telling digits are.
+                        width: Math.min(implicitWidth, 160 * theme.textScale)
+                        text: chip.modelData.value
                         elide: Text.ElideLeft
                         font.family: "monospace"
-                        font.pixelSize: 14 * theme.textScale
-                        color: theme.foreground
+                        font.pixelSize: 12 * theme.textScale
+                        color: chip.modelData.real ? theme.blue : theme.muted
                     }
-                    // ans can't be forgotten; its place keeps the values lined up.
+                    // ans can't be forgotten. The × keeps its place, so hovering moves nothing.
                     Text {
-                        Layout.preferredWidth: 20 * theme.textScale
-                        horizontalAlignment: Text.AlignHCenter
-                        text: row.modelData.ans ? "" : "×"
-                        font.pixelSize: 16 * theme.textScale
+                        visible: !chip.modelData.ans
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "×"
+                        font.pixelSize: 13 * theme.textScale
                         color: forgetHover.hovered ? theme.red : theme.faint
-                        opacity: rowHover.hovered ? 1 : 0
+                        opacity: chipHover.hovered ? 1 : 0
 
                         HoverHandler {
                             id: forgetHover
 
-                            enabled: !row.modelData.ans
                             cursorShape: Qt.PointingHandCursor
                         }
                         TapHandler {
-                            enabled: !row.modelData.ans
-                            onTapped: calculator.ForgetVariable(row.modelData.name)
+                            onTapped: {
+                                // Forgetting it makes the chips anew, this one too: after this.
+                                const name = chip.modelData.name;
+                                Qt.callLater(() => calculator.ForgetVariable(name));
+                            }
                         }
                         ToolTip.visible: forgetHover.hovered
-                        ToolTip.text: "Forget " + row.modelData.name
+                        ToolTip.text: "Forget " + chip.modelData.name
                         ToolTip.delay: 300
                     }
                 }
             }
         }
-
         Text {
-            Layout.fillWidth: true
-            Layout.preferredWidth: 1
-            Layout.bottomMargin: 4 * theme.textScale
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.WordWrap
-            text: list.count <= 1 ? "Assign one with name = expression, then Enter. ans is always the last result."
-                                  : "click a name to type it  ·  × forgets it"
-            font.pixelSize: (list.count <= 1 ? 13 : 11) * theme.textScale
+            height: 24 * theme.textScale
+            visible: calculator.variables.length <= 1
+            verticalAlignment: Text.AlignVCenter
+            leftPadding: 4 * theme.textScale
+            text: "name = expression keeps a value"
+            font.pixelSize: 11 * theme.textScale
             color: theme.faint
         }
     }

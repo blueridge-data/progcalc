@@ -1,110 +1,81 @@
 import QtQuick
 import QtQuick.Layouts
 
-// The keys, six to a row. Digits a base can't use are greyed out, and in real mode the bitwise
-// keys give way to the real functions. A key either types text or acts.
+// The operations, two to a row beside the history: what a programmer's calculator is for, and what the keyboard
+// either has no key for or doesn't name. Digits, arithmetic and editing are left to the keyboard.
+// In real mode the bitwise ones give way to the real functions. Hovering a key says what it does
+// and how to type it, so the keys also teach the syntax.
+//
+// An operator is typed at the cursor. A function is called on what there is: the selection, or
+// else the whole entry, or else ans; one that takes no value to work on (bit, mask, min, max)
+// only wraps a selection. The cursor is left where the next argument goes.
 GridLayout {
     id: keypad
 
-    // Typed at the cursor: text such as " + " or "rol(".
+    // Typed at the cursor: an operator such as " & ", or a constant.
     signal typed(string text)
-    // equals, clear, backspace, negate or ans.
-    signal acted(string action)
+    // A function to call: its name, how many arguments it takes, and whether the first is the
+    // value to work on.
+    signal called(string name, int arity, bool wraps)
 
-    readonly property var integerTop: [
-        { label: "rol", type: "rol(", kind: "function" },
-        { label: "ror", type: "ror(", kind: "function" },
-        { label: "pop", type: "popcount(", kind: "function" },
-        { label: "clz", type: "clz(", kind: "function" },
-        { label: "ctz", type: "ctz(", kind: "function" },
-        { label: "bswap", type: "bswap(", kind: "function" },
-        { label: "AND", hint: "&", type: " & ", kind: "operator" },
-        { label: "OR", hint: "|", type: " | ", kind: "operator" },
-        { label: "XOR", hint: "^", type: " ^ ", kind: "operator" },
-        { label: "NOT", hint: "~", type: "~", kind: "operator" },
-        { label: "<<", type: " << ", kind: "operator" },
-        { label: ">>", type: " >> ", kind: "operator" }
+    readonly property var integerKeys: [
+        { label: "AND", hint: "&", type: " & ", tip: "x & y  ·  bitwise and" },
+        { label: "OR", hint: "|", type: " | ", tip: "x | y  ·  bitwise or" },
+        { label: "XOR", hint: "^", type: " ^ ", tip: "x ^ y  ·  bitwise exclusive or" },
+        { label: "NOT", hint: "~", type: "~", tip: "~x  ·  every bit flipped" },
+        { label: "<<", hint: "", type: " << ", tip: "x << n  ·  shift left by n bits" },
+        { label: ">>", hint: "", type: " >> ", tip: "x >> n  ·  shift right by n bits; arithmetic when signed" },
+        { label: "rol", call: "rol", arity: 2, wraps: true, tip: "rol(x, n)  ·  rotate left by n bits" },
+        { label: "ror", call: "ror", arity: 2, wraps: true, tip: "ror(x, n)  ·  rotate right by n bits" },
+        { label: "pop", call: "popcount", arity: 1, wraps: true, tip: "popcount(x)  ·  how many bits are set" },
+        { label: "clz", call: "clz", arity: 1, wraps: true, tip: "clz(x)  ·  leading zeros, above the highest set bit" },
+        { label: "ctz", call: "ctz", arity: 1, wraps: true, tip: "ctz(x)  ·  trailing zeros, below the lowest set bit" },
+        { label: "bswap", call: "bswap", arity: 1, wraps: true, tip: "bswap(x)  ·  the bytes in reverse order" },
+        { label: "bit", call: "bit", arity: 1, wraps: false, tip: "bit(n)  ·  only bit n set: 1 << n" },
+        { label: "mask", call: "mask", arity: 2, wraps: false, tip: "mask(hi, lo)  ·  bits hi down to lo set" },
+        { label: "field", call: "field", arity: 3, wraps: true, tip: "field(x, hi, lo)  ·  bits hi down to lo of x, shifted down" },
+        { label: "sext", call: "sext", arity: 2, wraps: true, tip: "sext(x, n)  ·  the low n bits of x, sign-extended" }
     ]
-    readonly property var realTop: [
-        { label: "sqrt", type: "sqrt(", kind: "function" },
-        { label: "floor", type: "floor(", kind: "function" },
-        { label: "ceil", type: "ceil(", kind: "function" },
-        { label: "round", type: "round(", kind: "function" },
-        { label: "trunc", type: "trunc(", kind: "function" },
-        { label: "abs", type: "abs(", kind: "function" },
-        { label: "min", type: "min(", kind: "function" },
-        { label: "max", type: "max(", kind: "function" },
-        { label: "π", type: "pi", kind: "function" },
-        { label: "inf", type: "inf", kind: "function" },
-        { label: "nan", type: "nan", kind: "function" },
-        { label: "mod", hint: "%", type: " % ", kind: "operator" }
-    ]
-    readonly property var body: [
-        { label: "A", type: "A", digit: 10 },
-        { label: "B", type: "B", digit: 11 },
-        { label: "7", type: "7", digit: 7 },
-        { label: "8", type: "8", digit: 8 },
-        { label: "9", type: "9", digit: 9 },
-        { label: "÷", type: " / ", kind: "operator" },
-        { label: "C", type: "C", digit: 12 },
-        { label: "D", type: "D", digit: 13 },
-        { label: "4", type: "4", digit: 4 },
-        { label: "5", type: "5", digit: 5 },
-        { label: "6", type: "6", digit: 6 },
-        { label: "×", type: " * ", kind: "operator" },
-        { label: "E", type: "E", digit: 14 },
-        { label: "F", type: "F", digit: 15 },
-        { label: "1", type: "1", digit: 1 },
-        { label: "2", type: "2", digit: 2 },
-        { label: "3", type: "3", digit: 3 },
-        { label: "−", type: " - ", kind: "operator" },
-        { label: "(", type: "(", kind: "operator" },
-        { label: ")", type: ")", kind: "operator" },
-        { label: "±", action: "negate", kind: "operator" },
-        { label: "0", type: "0", digit: 0 },
-        { label: ",", type: ", ", kind: "operator" },
-        { label: "+", type: " + ", kind: "operator" }
-    ]
-    readonly property var integerBottom: [
-        { label: "mod", hint: "%", type: " % ", kind: "operator" },
-        { label: "ans", action: "ans", kind: "action" },
-        { label: "AC", action: "clear", kind: "action" },
-        { label: "⌫", action: "backspace", kind: "action" },
-        { label: "=", action: "equals", kind: "equals", span: 2 }
-    ]
-    readonly property var realBottom: [
-        { label: ".", type: ".", kind: "digit" },
-        { label: "ans", action: "ans", kind: "action" },
-        { label: "AC", action: "clear", kind: "action" },
-        { label: "⌫", action: "backspace", kind: "action" },
-        { label: "=", action: "equals", kind: "equals", span: 2 }
+    readonly property var realKeys: [
+        { label: "floor", call: "floor", arity: 1, wraps: true, tip: "floor(x)  ·  rounded down" },
+        { label: "ceil", call: "ceil", arity: 1, wraps: true, tip: "ceil(x)  ·  rounded up" },
+        { label: "round", call: "round", arity: 1, wraps: true, tip: "round(x)  ·  to the nearest, halves away from 0" },
+        { label: "trunc", call: "trunc", arity: 1, wraps: true, tip: "trunc(x)  ·  rounded toward 0" },
+        { label: "abs", call: "abs", arity: 1, wraps: true, tip: "abs(x)  ·  without its sign" },
+        { label: "sqrt", call: "sqrt", arity: 1, wraps: true, tip: "sqrt(x)  ·  square root" },
+        { label: "min", call: "min", arity: 2, wraps: false, tip: "min(a, b, …)  ·  the smallest" },
+        { label: "max", call: "max", arity: 2, wraps: false, tip: "max(a, b, …)  ·  the largest" },
+        { label: "mod", hint: "%", type: " % ", tip: "x % y  ·  remainder, with the sign of x" },
+        { label: "π", hint: "pi", type: "pi", tip: "pi" },
+        { label: "inf", hint: "", type: "inf", tip: "inf  ·  infinity" },
+        { label: "nan", hint: "", type: "nan", tip: "nan  ·  not a number" }
     ]
 
-    columns: 6
+    columns: 2
     rowSpacing: 4 * theme.textScale
     columnSpacing: 4 * theme.textScale
 
     Repeater {
-        model: (calculator.real ? keypad.realTop : keypad.integerTop)
-               .concat(keypad.body)
-               .concat(calculator.real ? keypad.realBottom : keypad.integerBottom)
+        model: calculator.real ? keypad.realKeys : keypad.integerKeys
 
         delegate: KeyButton {
             required property var modelData
 
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.columnSpan: modelData.span ?? 1
-            Layout.preferredWidth: 60 * theme.textScale
-            Layout.preferredHeight: 42 * theme.textScale
-            Layout.minimumHeight: 26 * theme.textScale
+            Layout.preferredWidth: 64 * theme.textScale
+            Layout.preferredHeight: 34 * theme.textScale
+            // They share the column's height with the history's, down to this.
+            Layout.minimumHeight: 24 * theme.textScale
+            Layout.maximumHeight: 40 * theme.textScale
             label: modelData.label
             hint: modelData.hint ?? ""
-            kind: modelData.kind ?? "digit"
-            // A digit is only available in a base it belongs to.
-            available: modelData.digit === undefined || modelData.digit < calculator.radix
-            onActivated: modelData.action !== undefined ? keypad.acted(modelData.action)
-                                                        : keypad.typed(modelData.type)
+            kind: modelData.call !== undefined ? "function" : "operator"
+            tip: modelData.tip + "  ·  type " + (modelData.call !== undefined ? modelData.call + "("
+                                                                              : modelData.type.trim())
+            onActivated: modelData.call !== undefined
+                         ? keypad.called(modelData.call, modelData.arity, modelData.wraps)
+                         : keypad.typed(modelData.type)
         }
     }
 }
