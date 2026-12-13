@@ -230,6 +230,13 @@ class AppTests : public QObject
                                   Q_ARG(QVariant, "Sensor"));
         QTest::qWait(300);
         save("fields-views-writing");
+        // A long spec wraps onto more lines rather than scrolling out of sight.
+        auto *spec = FindItem(window->contentItem(), "layoutSpec");
+        QVERIFY(spec);
+        const qreal tall = spec->height();
+        spec->setProperty("text", "EN[0]");
+        QTest::qWait(50);
+        QVERIFY2(spec->height() < tall, QByteArray::number(spec->height()) + " " + QByteArray::number(tall));
         QMetaObject::invokeMethod(root->findChild<QObject *>("layoutEditor"), "close");
         QTest::qWait(300);
         calculator.DeleteLayout("Sensor");

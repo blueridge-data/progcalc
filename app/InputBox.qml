@@ -10,6 +10,9 @@ Rectangle {
     property string placeholder
     property bool monospace: false
     property bool bad: false
+    // Wraps onto more lines as the text grows, rather than scrolling sideways; Enter still
+    // accepts, so the text stays one line of its own.
+    property bool wrap: false
     signal accepted
     signal escaped
 
@@ -35,6 +38,7 @@ Rectangle {
         anchors.rightMargin: 8 * theme.textScale
         verticalAlignment: TextInput.AlignVCenter
         clip: true
+        wrapMode: box.wrap ? TextInput.WrapAtWordBoundaryOrAnywhere : TextInput.NoWrap
         selectByMouse: true
         font.family: box.monospace ? "monospace" : Qt.application.font.family
         font.pixelSize: 14 * theme.textScale

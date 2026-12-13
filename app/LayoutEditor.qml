@@ -97,6 +97,7 @@ Popup {
             Layout.fillWidth: true
             placeholder: "EN[0] MODE[3:1] DIV[15:8]"
             monospace: true
+            wrap: true
             bad: text.trim() !== "" && editor.check.specError !== ""
             onAccepted: editor.save()
             onEscaped: editor.close()
