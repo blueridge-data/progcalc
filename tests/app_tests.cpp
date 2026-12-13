@@ -1333,6 +1333,7 @@ class AppTests : public QObject
         QVERIFY(theme.Selected().isEmpty());
         QCOMPARE(theme.Name(), QString("System"));
         QCOMPARE(theme.Accent(), QColor("#0073e5"));
+        QCOMPARE(theme.Mode(), QColor("#0073e5"));
 
         // A built-in theme, chosen by its file name, takes the place of all of it.
         QVERIFY(theme.Themes().contains("tomorrow-night"));
@@ -1342,6 +1343,8 @@ class AppTests : public QObject
         QCOMPARE(theme.Accent(), QColor("#81a2be"));
         QCOMPARE(theme.Background(), QColor("#1d1f21"));
         QVERIFY(!theme.Light());
+        // The top bar's chosen options are in its orange; System, without one, keeps the accent.
+        QCOMPARE(theme.Mode(), QColor("#de935f"));
         // Its mode says dark, whatever the desktop prefers.
         setting(theme, "org.freedesktop.appearance", "color-scheme", 0u);
         QVERIFY(!theme.Light());
@@ -1416,8 +1419,9 @@ class AppTests : public QObject
     }
     void BuiltInThemesAreRead()
     {
-        const QStringList keys{"accent", "background", "foreground", "red",   "green",    "blue",
-                               "yellow", "magenta",    "cyan",       "muted", "selection"};
+        const QStringList keys{"accent",  "background", "foreground", "red",       "green",     "blue",
+                               "yellow",  "magenta",    "cyan",       "muted",     "selection", "orange",
+                               "top_bar", "set_bits",   "operators",  "variables", "negative",  "active_base"};
         const QStringList files = QDir(":/themes").entryList({"*.toml"});
         QVERIFY(files.contains("tomorrow-night.toml"));
         QVERIFY(files.contains("nord.toml"));
@@ -1471,6 +1475,44 @@ class AppTests : public QObject
         QVERIFY(theme.Faint().lightness() < theme.Muted().lightness());
         QVERIFY(theme.Border().lightness() < theme.Faint().lightness());
         QCOMPARE(theme.Selection().alphaF(), 0.4f);
+    }
+
+    void ThemeRolesFallBackToThePalette()
+    {
+        QTemporaryDir directory;
+        QVERIFY(QDir().mkpath(directory.path() + "/theme"));
+        QFile colors(directory.path() + "/theme/colors.toml");
+        QVERIFY(colors.open(QIODevice::WriteOnly));
+        colors.write("accent = \"#000001\"\nbackground = \"#202020\"\nred = \"#000002\"\ngreen = \"#000003\"\n"
+                     "yellow = \"#000004\"\nmagenta = \"#000005\"\ncyan = \"#000006\"\n"
+                     "operators = \"#000007\"\n");
+        colors.close();
+
+        Theme theme(nullptr, directory.path(), {}, {}, false);
+        // Named by role, it's used; otherwise its palette color.
+        QCOMPARE(theme.Operators(), QColor("#000007"));
+        QCOMPARE(theme.SetBits(), QColor("#000006"));
+        QCOMPARE(theme.Variables(), QColor("#000004"));
+        QCOMPARE(theme.Negative(), QColor("#000002"));
+        QCOMPARE(theme.ActiveBase(), QColor("#000003"));
+        // Without orange, the top bar takes the accent.
+        QCOMPARE(theme.Mode(), QColor("#000001"));
+    }
+
+    void NegativeResults()
+    {
+        Calculator calculator;
+        calculator.SetInput("0xFFFFFFFF");
+        QVERIFY(!calculator.Negative());
+        calculator.SetSigned(true);
+        QVERIFY(calculator.Negative());
+        calculator.SetInput("5");
+        QVERIFY(!calculator.Negative());
+        calculator.ToggleReal();
+        calculator.SetInput("-0.5");
+        QVERIFY(calculator.Negative());
+        calculator.SetInput("0.5");
+        QVERIFY(!calculator.Negative());
     }
 
     void ThemeDecidesLightFromTheBackground()

@@ -24,6 +24,13 @@ class Theme : public QObject
     Q_OBJECT
     Q_PROPERTY(QColor accent READ Accent NOTIFY Changed)
     Q_PROPERTY(QColor accentForeground READ AccentForeground NOTIFY Changed)
+    Q_PROPERTY(QColor mode READ Mode NOTIFY Changed)
+    Q_PROPERTY(QColor modeForeground READ ModeForeground NOTIFY Changed)
+    Q_PROPERTY(QColor setBits READ SetBits NOTIFY Changed)
+    Q_PROPERTY(QColor operators READ Operators NOTIFY Changed)
+    Q_PROPERTY(QColor variables READ Variables NOTIFY Changed)
+    Q_PROPERTY(QColor negative READ Negative NOTIFY Changed)
+    Q_PROPERTY(QColor activeBase READ ActiveBase NOTIFY Changed)
     Q_PROPERTY(QColor background READ Background NOTIFY Changed)
     Q_PROPERTY(QColor foreground READ Foreground NOTIFY Changed)
     Q_PROPERTY(QColor surface READ Surface NOTIFY Changed)
@@ -65,6 +72,23 @@ class Theme : public QObject
 
     QColor Accent() const;
     QColor AccentForeground() const;
+    // Roles: what parts of the window are drawn in. A theme names each by its role (top_bar,
+    // set_bits, operators, variables, negative, active_base); one it leaves out takes a color
+    // from its palette (orange, cyan, magenta, yellow, red, green), and top_bar the accent after
+    // that.
+    //
+    // The chosen options in the top bar, and what's written on them.
+    QColor Mode() const;
+    QColor ModeForeground() const;
+    QColor SetBits() const;
+    // The operator keys: AND, OR, XOR, NOT and the shifts.
+    QColor Operators() const;
+    // Variable names, other than ans.
+    QColor Variables() const;
+    // A negative result: signed with the sign bit set, or a float below zero.
+    QColor Negative() const;
+    // The marker and label of the base the entry is typed in.
+    QColor ActiveBase() const;
     QColor Background() const;
     QColor Foreground() const;
     // A panel raised slightly from the background, and the line around it.
@@ -108,6 +132,8 @@ class Theme : public QObject
 
   private:
     QColor Color(const QString &key) const;
+    // The theme's color for the role, or the palette color it falls back to.
+    QColor Role(const QString &role, const QString &fallback) const;
     void ReloadTheme();
     void RefreshRounding();
     void ReadDesktopSetting(const QString &group, const QString &key);

@@ -31,6 +31,8 @@ class Calculator : public QObject
     Q_PROPERTY(QString flags READ Flags NOTIFY DisplayChanged)
     Q_PROPERTY(QString hex READ Hex NOTIFY DisplayChanged)
     Q_PROPERTY(QString dec READ Dec NOTIFY DisplayChanged)
+    // Signed with the sign bit set, or in float mode below zero.
+    Q_PROPERTY(bool negative READ Negative NOTIFY DisplayChanged)
     Q_PROPERTY(QString decNote READ DecNote NOTIFY DisplayChanged)
     Q_PROPERTY(QString oct READ Oct NOTIFY DisplayChanged)
     Q_PROPERTY(QString bin READ Bin NOTIFY DisplayChanged)
@@ -90,6 +92,7 @@ class Calculator : public QObject
     QString Hex() const;
     QString Dec() const;
     QString DecNote() const;
+    bool Negative() const;
     QString Oct() const;
     QString Bin() const;
     // In real mode, the shown double and its sign, exponent and mantissa; otherwise empty.

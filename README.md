@@ -25,7 +25,9 @@ them in `/usr/share/progcalc/themes/`.
 
 To make your own, copy one to `~/.local/share/progcalc/themes/` under a new file name and change its `name` and colors.
 progcalc takes it up as soon as it is saved. A file named like a built-in theme takes that theme's place. Each file
-says what its colors are for; any left out are mixed from the background and foreground.
+says what its colors are for; any left out are mixed from the background and foreground. Besides Omarchy's palette, a
+theme gives colors to roles: `top_bar`, `set_bits`, `operators`, `variables`, `negative` and `active_base`. One it
+leaves out takes a palette color (orange, cyan, magenta, yellow, red and green), so Omarchy themes work as they are.
 
 ```bash
 mkdir -p ~/.local/share/progcalc/themes

@@ -359,7 +359,7 @@ ApplicationWindow {
                     opacity: calculator.message !== "" ? 0.35 : 1
                     font.family: "monospace"
                     font.pixelSize: 34 * window.textScale
-                    color: theme.foreground
+                    color: calculator.negative ? theme.negative : theme.foreground
                 }
 
                 // What happened: an error, or any flags, and copying.
@@ -460,6 +460,7 @@ ApplicationWindow {
                          : modelData.radix === 8 ? calculator.oct
                          : calculator.bin
                     note: modelData.radix === 10 ? calculator.decNote : ""
+                    negative: modelData.radix === 10 && calculator.negative
                     active: calculator.radix === modelData.radix
                     onSelected: {
                         calculator.radix = modelData.radix;

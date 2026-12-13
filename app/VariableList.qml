@@ -70,7 +70,7 @@ Rectangle {
                         font.family: "monospace"
                         font.pixelSize: 13 * theme.textScale
                         font.bold: row.modelData.ans
-                        color: row.modelData.ans ? theme.accent : theme.foreground
+                        color: row.modelData.ans ? theme.accent : theme.variables
                     }
                     // A long value is cut at the left, where its least telling digits are.
                     Text {

@@ -4,16 +4,17 @@
 # To make your own, copy this file to ~/.local/share/progcalc/themes/ under a new file name, and
 # change its name and colors: progcalc picks it up as soon as it is saved. A file of the same name
 # as a built-in theme takes its place. Any color left out is mixed from background and foreground,
-# or progcalc's own.
+# or taken from the palette.
 
 name = "Nord Light"
 mode = "light"
 
-# Selected buttons, the active base, operator keys and focus borders.
+# Surfaces and text.
+# The equals key, ans, buttons and focus borders.
 accent = "#4c6e9c"
 background = "#eceff4"
 foreground = "#2e3440"
-# Secondary text: the base labels, hints.
+# Secondary text: base labels, bit details.
 light_foreground = "#4c566a"
 # Faint text: the bit grid's edge numbers, the quietest hints.
 dark_foreground = "#7b88a1"
@@ -22,14 +23,27 @@ muted = "#c8d0dc"
 # Behind selected text and selected bits.
 selection = "#d8dee9"
 
-# Errors, and bits that are clear where the pinned value has them set.
+# The palette. Red marks errors and bits clear where the pinned value has them set; green, bits
+# set where it has them clear, a match with the pin, and "copied"; yellow, warnings. Blue,
+# yellow, green and magenta tint a layout's fields in turn.
 red = "#a3434d"
-# Bits that are set where the pinned value has them clear, a match with the pin, and "copied".
 green = "#477030"
-# Set bits.
-cyan = "#2f7585"
-
-# The layout's fields are tinted blue, yellow, green and magenta in turn.
-blue = "#4c6e9c"
 yellow = "#7d600f"
+blue = "#4c6e9c"
 magenta = "#8c5a85"
+cyan = "#2f7585"
+orange = "#d08770"
+
+# Roles: what parts of the window are drawn in. One left out takes the palette color in brackets.
+# The chosen word size, signedness and mode in the top bar [orange, else the accent]. Nord's own orange, which reads on the light background with black text.
+top_bar = "#d08770"
+# Set bits [cyan].
+set_bits = "#2f7585"
+# The operator keys: AND, OR, XOR, NOT and the shifts [magenta]. Nord's keyword blue, darkened.
+operators = "#4c6e9c"
+# Variable names, other than ans [yellow].
+variables = "#7d600f"
+# A negative result: signed with the sign bit set, or a float below zero [red].
+negative = "#a3434d"
+# The marker and label of the base the entry is typed in [green].
+active_base = "#477030"

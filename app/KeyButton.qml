@@ -43,7 +43,7 @@ Rectangle {
             font.pixelSize: (key.kind === "digit" ? 18 : key.kind === "function" ? 14 : 15) * theme.textScale
             font.bold: key.kind === "equals"
             color: key.kind === "equals" ? theme.accentForeground
-                 : key.kind === "operator" ? theme.accent
+                 : key.kind === "operator" ? theme.operators
                  : key.kind === "function" || key.kind === "action" ? theme.foreground
                  : theme.foreground
         }

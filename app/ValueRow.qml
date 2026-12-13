@@ -10,6 +10,8 @@ Rectangle {
     required property string value
     property string note: ""
     property bool active: false
+    // The value in the negative color.
+    property bool negative: false
     // False for a row that is only a reading, not a base to switch to.
     property bool selectable: true
 
@@ -26,7 +28,7 @@ Rectangle {
         height: parent.height - 8
         anchors.verticalCenter: parent.verticalCenter
         radius: 1.5
-        color: theme.accent
+        color: theme.activeBase
     }
 
     RowLayout {
@@ -41,7 +43,7 @@ Rectangle {
             font.pixelSize: 12 * theme.textScale
             font.bold: row.active
             font.letterSpacing: 1
-            color: row.active ? theme.accent : theme.muted
+            color: row.active ? theme.activeBase : theme.muted
         }
         CopyButton {
             // Shown only under the pointer, so the rows read as a display rather than a form.
@@ -62,7 +64,7 @@ Rectangle {
             text: row.value
             font.family: "monospace"
             font.pixelSize: 15 * theme.textScale
-            color: row.active ? theme.foreground : theme.muted
+            color: row.negative ? theme.negative : row.active ? theme.foreground : theme.muted
         }
     }
 

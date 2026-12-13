@@ -316,7 +316,7 @@ ColumnLayout {
                                             font.bold: cell.set || cell.changed
                                             color: cell.selected ? theme.foreground
                                                  : cell.changed ? (cell.set ? theme.green : theme.red)
-                                                 : cell.set ? (cell.field !== null ? theme.foreground : theme.cyan)
+                                                 : cell.set ? (cell.field !== null ? theme.foreground : theme.setBits)
                                                  : cell.bit > pad.highestSetBit && !pad.hasFields ? pad.unusedBitColor
                                                  : theme.foreground
                                         }

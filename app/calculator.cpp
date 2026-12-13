@@ -244,6 +244,15 @@ QString Calculator::Dec() const
     return FromStd(progcalc::DecPanel(shown_, bits_, isSigned_));
 }
 
+bool Calculator::Negative() const
+{
+    if (real_)
+    {
+        return progcalc::RealOf(shown_, realBits_) < 0;
+    }
+    return isSigned_ && bits_ > 0 && ((shown_ >> (bits_ - 1)) & 1) != 0;
+}
+
 QString Calculator::DecNote() const
 {
     return FromStd(progcalc::DecUnsignedNote(shown_, bits_, isSigned_));

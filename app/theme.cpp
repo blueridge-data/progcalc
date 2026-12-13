@@ -209,6 +209,48 @@ QColor Theme::AccentForeground() const
     return Luminance(Accent()) > .179 ? QColor("black") : QColor("white");
 }
 
+QColor Theme::Role(const QString &role, const QString &fallback) const
+{
+    return colors_.value(role, Color(fallback));
+}
+
+// The chosen word size, signedness and mode stand apart from the accent, in orange where a theme
+// has one.
+QColor Theme::Mode() const
+{
+    return colors_.value("top_bar", colors_.value("orange", Accent()));
+}
+
+QColor Theme::ModeForeground() const
+{
+    return Luminance(Mode()) > .179 ? QColor("black") : QColor("white");
+}
+
+QColor Theme::SetBits() const
+{
+    return Role("set_bits", "cyan");
+}
+
+QColor Theme::Operators() const
+{
+    return Role("operators", "magenta");
+}
+
+QColor Theme::Variables() const
+{
+    return Role("variables", "yellow");
+}
+
+QColor Theme::Negative() const
+{
+    return Role("negative", "red");
+}
+
+QColor Theme::ActiveBase() const
+{
+    return Role("active_base", "green");
+}
+
 QColor Theme::Background() const
 {
     return Color("background");

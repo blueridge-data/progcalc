@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 
-// A row of choices of which one is chosen, filled with the accent. Each option is
+// A row of choices of which one is chosen, filled with the theme's mode color. Each option is
 // { label, value, hint }; the hint, a shortcut, shows as a tooltip.
 Row {
     id: control
@@ -25,7 +25,7 @@ Row {
             width: label.implicitWidth + 20 * theme.textScale
             height: 28 * theme.textScale
             radius: Math.min(4, theme.radius)
-            color: selected ? theme.accent : hover.hovered ? theme.border : theme.surface
+            color: selected ? theme.mode : hover.hovered ? theme.border : theme.surface
 
             Text {
                 id: label
@@ -34,7 +34,7 @@ Row {
                 text: segment.modelData.label
                 font.pixelSize: 12 * theme.textScale
                 font.bold: segment.selected
-                color: segment.selected ? theme.accentForeground : hover.hovered ? theme.foreground : theme.muted
+                color: segment.selected ? theme.modeForeground : hover.hovered ? theme.foreground : theme.muted
             }
 
             HoverHandler {

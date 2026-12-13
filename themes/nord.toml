@@ -4,35 +4,47 @@
 # To make your own, copy this file to ~/.local/share/progcalc/themes/ under a new file name, and
 # change its name and colors: progcalc picks it up as soon as it is saved. A file of the same name
 # as a built-in theme takes its place. Any color left out is mixed from background and foreground,
-# or progcalc's own.
+# or taken from the palette.
 
 name = "Nord"
 mode = "dark"
 
-# Selected buttons, the active base, operator keys and focus borders (nord8).
+# Surfaces and text.
+# The equals key, ans, buttons and focus borders (nord8).
 accent = "#88c0d0"
 background = "#2e3440"
 # Panels raised from the background (nord1, Emacs's current line). Dark themes only.
 lighter_background = "#3b4252"
 foreground = "#d8dee9"
-# Faint text: the bit grid's edge numbers, the quietest hints (Emacs's comments). Secondary text is
-# mixed.
+# Faint text: the bit grid's edge numbers, the quietest hints (Emacs's comments). Secondary
+# text is mixed.
 dark_foreground = "#616e88"
 # Borders (nord3).
 muted = "#4c566a"
 # Behind selected text and selected bits (nord2, Emacs's region).
 selection = "#434c5e"
 
-# Errors, and bits clear where the pinned value has them set (nord11).
+# The palette. Red marks errors and bits clear where the pinned value has them set; green, bits
+# set where it has them clear, a match with the pin, and "copied"; yellow, warnings. Blue,
+# yellow, green and magenta tint a layout's fields in turn.
 red = "#bf616a"
-# Bits set where the pinned value has them clear, a match with the pin, and "copied" (nord14).
 green = "#a3be8c"
-# Set bits (nord7).
-cyan = "#8fbcbb"
-
-# The layout's fields are tinted blue, yellow, green and magenta in turn (nord9, 13, 14, 15).
-blue = "#81a1c1"
 yellow = "#ebcb8b"
+blue = "#81a1c1"
 magenta = "#b48ead"
-# Not used yet (nord12).
+cyan = "#8fbcbb"
 orange = "#d08770"
+
+# Roles: what parts of the window are drawn in. One left out takes the palette color in brackets.
+# The chosen word size, signedness and mode in the top bar [orange, else the accent]. nord12.
+top_bar = "#d08770"
+# Set bits [cyan]. nord7, Emacs's types.
+set_bits = "#8fbcbb"
+# The operator keys: AND, OR, XOR, NOT and the shifts [magenta]. nord9, Emacs's keywords.
+operators = "#81a1c1"
+# Variable names, other than ans [yellow]. nord13.
+variables = "#ebcb8b"
+# A negative result: signed with the sign bit set, or a float below zero [red]. nord11.
+negative = "#bf616a"
+# The marker and label of the base the entry is typed in [green]. nord14.
+active_base = "#a3be8c"

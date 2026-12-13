@@ -4,12 +4,13 @@
 # To make your own, copy this file to ~/.local/share/progcalc/themes/ under a new file name, and
 # change its name and colors: progcalc picks it up as soon as it is saved. A file of the same name
 # as a built-in theme takes its place. Any color left out is mixed from background and foreground,
-# or progcalc's own.
+# or taken from the palette.
 
 name = "Tomorrow Blue"
 mode = "dark"
 
-# Selected buttons, the active base, operator keys and focus borders.
+# Surfaces and text.
+# The equals key, ans, buttons and focus borders (Tomorrow's blue).
 accent = "#bbdaff"
 background = "#002451"
 # Panels raised from the background (Tomorrow's current line). Dark themes only.
@@ -17,20 +18,31 @@ lighter_background = "#00346e"
 foreground = "#ffffff"
 # Secondary text: base labels, bit details (Tomorrow's comments). Faint text is mixed.
 light_foreground = "#7285b7"
-# Borders, and behind selected text and selected bits.
+# Borders, and behind selected text and selected bits (Tomorrow's selection).
 muted = "#003f8e"
 selection = "#003f8e"
 
-# Errors, and bits clear where the pinned value has them set.
+# The palette. Red marks errors and bits clear where the pinned value has them set; green, bits
+# set where it has them clear, a match with the pin, and "copied"; yellow, warnings. Blue,
+# yellow, green and magenta tint a layout's fields in turn.
 red = "#ff9da4"
-# Bits set where the pinned value has them clear, a match with the pin, and "copied".
 green = "#d1f1a9"
-# Set bits (Tomorrow's aqua).
-cyan = "#99ffff"
-
-# The layout's fields are tinted blue, yellow, green and magenta in turn.
-blue = "#bbdaff"
 yellow = "#ffeead"
+blue = "#bbdaff"
 magenta = "#ebbbff"
-# Not used yet.
+cyan = "#99ffff"
 orange = "#ffc58f"
+
+# Roles: what parts of the window are drawn in. One left out takes the palette color in brackets.
+# The chosen word size, signedness and mode in the top bar [orange, else the accent]. Tomorrow's numbers.
+top_bar = "#ffc58f"
+# Set bits [cyan]. Tomorrow's aqua.
+set_bits = "#99ffff"
+# The operator keys: AND, OR, XOR, NOT and the shifts [magenta]. Tomorrow's keywords.
+operators = "#ebbbff"
+# Variable names, other than ans [yellow]. Tomorrow's types and names.
+variables = "#ffeead"
+# A negative result: signed with the sign bit set, or a float below zero [red].
+negative = "#ff9da4"
+# The marker and label of the base the entry is typed in [green].
+active_base = "#d1f1a9"
