@@ -37,8 +37,10 @@ Rectangle {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             text: key.label
-            font.family: key.kind === "digit" ? "monospace" : ""
-            font.pixelSize: (key.kind === "digit" ? 18 : key.kind === "function" ? 14 : 16) * theme.textScale
+            // Named, as the numbers' is: an empty family is left to the system, which gives
+            // monospace on Omarchy but a serif on a bare Ubuntu.
+            font.family: "monospace"
+            font.pixelSize: (key.kind === "digit" ? 18 : key.kind === "function" ? 14 : 15) * theme.textScale
             font.bold: key.kind === "equals"
             color: key.kind === "equals" ? theme.accentForeground
                  : key.kind === "operator" ? theme.accent

@@ -19,10 +19,10 @@ GridLayout {
     signal called(string name, int arity, bool wraps)
 
     readonly property var integerKeys: [
-        { label: "AND", hint: "&", type: " & ", tip: "x & y  ·  bitwise and" },
-        { label: "OR", hint: "|", type: " | ", tip: "x | y  ·  bitwise or" },
-        { label: "XOR", hint: "^", type: " ^ ", tip: "x ^ y  ·  bitwise exclusive or" },
-        { label: "NOT", hint: "~", type: "~", tip: "~x  ·  every bit flipped" },
+        { label: "AND", hint: "", type: " & ", tip: "x & y  ·  bitwise and" },
+        { label: "OR", hint: "", type: " | ", tip: "x | y  ·  bitwise or" },
+        { label: "XOR", hint: "", type: " ^ ", tip: "x ^ y  ·  bitwise exclusive or" },
+        { label: "NOT", hint: "", type: "~", tip: "~x  ·  every bit flipped" },
         { label: "<<", hint: "", type: " << ", tip: "x << n  ·  shift left by n bits" },
         { label: ">>", hint: "", type: " >> ", tip: "x >> n  ·  shift right by n bits; arithmetic when signed" },
         { label: "rol", call: "rol", arity: 2, wraps: true, tip: "rol(x, n)  ·  rotate left by n bits" },
@@ -45,8 +45,8 @@ GridLayout {
         { label: "sqrt", call: "sqrt", arity: 1, wraps: true, tip: "sqrt(x)  ·  square root" },
         { label: "min", call: "min", arity: 2, wraps: false, tip: "min(a, b, …)  ·  the smallest" },
         { label: "max", call: "max", arity: 2, wraps: false, tip: "max(a, b, …)  ·  the largest" },
-        { label: "mod", hint: "%", type: " % ", tip: "x % y  ·  remainder, with the sign of x" },
-        { label: "π", hint: "pi", type: "pi", tip: "pi" },
+        { label: "mod", hint: "", type: " % ", tip: "x % y  ·  remainder, with the sign of x" },
+        { label: "π", hint: "", type: "pi", tip: "pi" },
         { label: "inf", hint: "", type: "inf", tip: "inf  ·  infinity" },
         { label: "nan", hint: "", type: "nan", tip: "nan  ·  not a number" }
     ]
