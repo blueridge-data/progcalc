@@ -1358,6 +1358,27 @@ class AppTests : public QObject
         QVERIFY(!themed.Light());
     }
 
+    void ExampleColorsAreRead()
+    {
+        const QStringList keys{"accent", "background", "foreground", "red", "green",
+                               "blue",   "yellow",     "magenta",    "cyan"};
+        for (const char *name : {"dark", "light"})
+        {
+            const QString path = QString(PROGCALC_SOURCE_DIR) + "/examples/colors-" + name + ".toml";
+            const Theme::Palette palette = Theme::ReadThemeColors(path);
+            for (const QString &key : keys)
+            {
+                QVERIFY2(palette.colors.contains(key), qPrintable(path + " lacks " + key));
+            }
+            QVERIFY(palette.hasMode);
+            QCOMPARE(palette.light, QString(name) == "light");
+
+            Theme theme(nullptr, QDir::tempPath() + "/progcalc-no-omarchy", {}, {}, false, path);
+            QCOMPARE(theme.Light(), QString(name) == "light");
+            QCOMPARE(theme.Accent(), palette.colors.value("accent"));
+        }
+    }
+
     void ThemeDecidesLightFromTheBackground()
     {
         QTemporaryDir directory;

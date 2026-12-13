@@ -12,15 +12,12 @@ On Omarchy, progcalc follows the current Omarchy theme, live. Elsewhere, such as
 in the desktop's light or dark, with Ubuntu's accent color from Settings → Appearance.
 
 To pick the colors yourself there, put a `colors.toml` in Omarchy's format in `~/.config/progcalc/`. Any of its colors
-win, and the rest stay as they were; it is taken up as soon as it is saved. Copying an Omarchy theme's file works:
+win, and the rest stay as they were; it is taken up as soon as it is saved. `examples/` has one of each to start from,
+with what every color is for: `colors-dark.toml` (Nord) and `colors-light.toml` (Nord's light background, its colors
+darkened to read on it). An Omarchy theme's own `colors.toml` works too.
 
-```toml
-accent = "#81a1c1"
-background = "#2e3440"
-foreground = "#d8dee9"
-red = "#bf616a"
-yellow = "#ebcb8b"
-green = "#a3be8c"
+```bash
+mkdir -p ~/.config/progcalc && cp examples/colors-dark.toml ~/.config/progcalc/colors.toml
 ```
 
 Its `mode = "light"` or `"dark"`, or failing that its background, says light or dark; without either, the desktop

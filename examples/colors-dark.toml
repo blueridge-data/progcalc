@@ -1,0 +1,27 @@
+# A dark palette for progcalc where there's no Omarchy theme, such as GNOME on Ubuntu: Nord, as
+# Omarchy's Nord theme has it. Copy it to ~/.config/progcalc/colors.toml and change what you like.
+# Any color left out keeps progcalc's own; on Omarchy this file isn't used.
+#
+# Borders, secondary text and the faint leading zeros are mixed from background and foreground.
+
+# Light or dark. Without it the background decides, and without that the desktop.
+mode = "dark"
+
+# Selected buttons, the active base, operator keys, focus borders and selections.
+accent = "#81a1c1"
+background = "#2e3440"
+# Panels raised from the background. Used only in dark palettes; light ones mix their own.
+lighter_background = "#3b4252"
+foreground = "#d8dee9"
+
+# Errors, and bits that are clear where the pinned value has them set.
+red = "#bf616a"
+# Bits that are set where the pinned value has them clear, a match with the pin, and "copied".
+green = "#a3be8c"
+# Set bits.
+cyan = "#88c0d0"
+
+# The layout's fields are tinted blue, yellow, green and magenta in turn.
+blue = "#81a1c1"
+yellow = "#ebcb8b"
+magenta = "#b48ead"

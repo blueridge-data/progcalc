@@ -112,4 +112,6 @@ add_test(NAME engine_tests COMMAND engine_tests)
 
 qt_add_executable(app_tests tests/app_tests.cpp)
 target_link_libraries(app_tests PRIVATE progcalc_ui progcalc_uiplugin Qt6::Test)
+# The examples in the source tree are read as they are.
+target_compile_definitions(app_tests PRIVATE PROGCALC_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 add_test(NAME app_tests COMMAND app_tests)
