@@ -98,20 +98,96 @@ Rectangle {
                         ToolTip.text: "Type this value"
                         ToolTip.delay: 600
                     }
+                    // Shown under the pointer, as a variable's is.
+                    Text {
+                        Layout.preferredWidth: 16 * theme.textScale
+                        horizontalAlignment: Text.AlignHCenter
+                        text: "×"
+                        font.pixelSize: 16 * theme.textScale
+                        color: forgetHover.hovered ? theme.red : theme.faint
+                        opacity: rowHover.hovered ? 1 : 0
+
+                        HoverHandler {
+                            id: forgetHover
+
+                            cursorShape: Qt.PointingHandCursor
+                        }
+                        TapHandler {
+                            onTapped: calculator.ForgetHistoryEntry(row.modelData.index)
+                        }
+                        ToolTip.visible: forgetHover.hovered
+                        ToolTip.text: "Remove from the history"
+                        ToolTip.delay: 300
+                    }
                 }
             }
         }
 
-        Text {
+        RowLayout {
             Layout.fillWidth: true
             Layout.preferredWidth: 1
             Layout.bottomMargin: 4 * theme.textScale
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.WordWrap
-            text: list.count === 0 ? "Nothing yet. Press Enter or = and the expression and its result are kept here, between runs too."
-                                   : "click an expression to reuse it  ·  click a result to type it  ·  ↑ ↓ in the entry"
-            font.pixelSize: (list.count === 0 ? 13 : 11) * theme.textScale
-            color: theme.faint
+            Layout.leftMargin: 6 * theme.textScale
+            Layout.rightMargin: 6 * theme.textScale
+            spacing: 8 * theme.textScale
+
+            Text {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                horizontalAlignment: list.count === 0 ? Text.AlignHCenter : Text.AlignLeft
+                wrapMode: Text.WordWrap
+                text: list.count === 0 ? "Nothing yet. Press Enter or = and the expression and its result are kept here, between runs too."
+                                       : "click an expression to reuse it  ·  a result to type it"
+                font.pixelSize: (list.count === 0 ? 13 : 11) * theme.textScale
+                color: theme.faint
+            }
+
+            // Clearing can't be undone and the history is kept between runs, so the first click
+            // only asks; a second within a few seconds clears it.
+            Rectangle {
+                id: clearButton
+
+                objectName: "clearHistory"
+                property bool confirming: false
+
+                visible: list.count > 0
+                implicitWidth: clearText.implicitWidth + 16 * theme.textScale
+                implicitHeight: clearText.implicitHeight + 8 * theme.textScale
+                radius: Math.min(4, theme.radius)
+                color: confirming ? Qt.rgba(theme.red.r, theme.red.g, theme.red.b, 0.18)
+                     : clearHover.hovered ? theme.border : "transparent"
+
+                Text {
+                    id: clearText
+
+                    anchors.centerIn: parent
+                    text: clearButton.confirming ? "Clear all " + list.count + "?" : "Clear history"
+                    font.pixelSize: 12 * theme.textScale
+                    color: clearButton.confirming ? theme.red : clearHover.hovered ? theme.foreground : theme.muted
+                }
+                HoverHandler {
+                    id: clearHover
+
+                    cursorShape: Qt.PointingHandCursor
+                }
+                TapHandler {
+                    onTapped: {
+                        if (clearButton.confirming) {
+                            clearButton.confirming = false;
+                            calculator.ClearHistory();
+                        } else {
+                            clearButton.confirming = true;
+                            confirmWindow.restart();
+                        }
+                    }
+                }
+                Timer {
+                    id: confirmWindow
+
+                    interval: 3000
+                    onTriggered: clearButton.confirming = false
+                }
+            }
         }
     }
 }

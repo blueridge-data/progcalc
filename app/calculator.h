@@ -112,6 +112,10 @@ class Calculator : public QObject
     Q_INVOKABLE bool HistoryNext();
     // Puts one history entry (by the index HistoryList gives) in the entry; ↑ and ↓ go on from it.
     Q_INVOKABLE void RecallHistory(int index);
+    // Removes one history entry (by the index HistoryList gives), or all of them. ans, the
+    // variables and the last expression stay.
+    Q_INVOKABLE void ForgetHistoryEntry(int index);
+    Q_INVOKABLE void ClearHistory();
     Q_INVOKABLE void ForgetVariable(const QString &name);
 
     // Everything worth keeping between runs: the modes, ans, the variables, the last expression

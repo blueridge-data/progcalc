@@ -402,6 +402,31 @@ void Calculator::ForgetVariable(const QString &name)
     emit StateChanged();
 }
 
+void Calculator::ForgetHistoryEntry(int index)
+{
+    if (index < 0 || index >= history_.size())
+    {
+        return;
+    }
+    history_.removeAt(index);
+    // The indexes past it have moved, so recalling starts again from the newest.
+    historyIndex_ = -1;
+    emit ListsChanged();
+    emit StateChanged();
+}
+
+void Calculator::ClearHistory()
+{
+    if (history_.isEmpty())
+    {
+        return;
+    }
+    history_.clear();
+    historyIndex_ = -1;
+    emit ListsChanged();
+    emit StateChanged();
+}
+
 void Calculator::CycleRadix(int step)
 {
     int index = 0;

@@ -156,6 +156,9 @@ class AppTests : public QObject
         QObject *root = engine.rootObjects().value(0);
         root->setProperty("panel", 1);
         save("history");
+        root->findChild<QObject *>("clearHistory")->setProperty("confirming", true);
+        save("history-clear");
+        root->findChild<QObject *>("clearHistory")->setProperty("confirming", false);
         root->setProperty("panel", 2);
         save("variables");
         root->setProperty("panel", 0);
@@ -391,6 +394,62 @@ class AppTests : public QObject
         QCOMPARE(calculator.VariableList().size(), 1);
         // The entry names it, and now can't be read.
         QVERIFY(!calculator.Message().isEmpty());
+    }
+
+    void HistoryEntriesCanBeRemoved()
+    {
+        Calculator calculator;
+        for (const char *expression : {"1", "2", "3"})
+        {
+            calculator.SetInput(expression);
+            calculator.Commit();
+        }
+        calculator.SetInput("9");
+        QVERIFY(calculator.HistoryPrevious());
+
+        // "2", by the index HistoryList gives it.
+        calculator.ForgetHistoryEntry(calculator.HistoryList().at(1).toMap().value("index").toInt());
+        QCOMPARE(calculator.HistoryList().size(), 2);
+        QCOMPARE(calculator.HistoryList().at(1).toMap().value("expression").toString(), QString("1"));
+        calculator.ForgetHistoryEntry(7);
+        QCOMPARE(calculator.HistoryList().size(), 2);
+
+        calculator.ClearHistory();
+        QVERIFY(calculator.HistoryList().isEmpty());
+        QVERIFY(!calculator.HistoryPrevious());
+        QVERIFY(calculator.SaveState().value("history").toArray().isEmpty());
+        // Only the history goes.
+        QCOMPARE(calculator.AnsEntryForm(), QString("3"));
+        QCOMPARE(calculator.LastExpression(), QString("3"));
+    }
+
+    // The button asks first; only a second click clears.
+    void ClearHistoryButtonAsksFirst()
+    {
+        QTemporaryDir themeDirectory;
+        Theme theme(nullptr, themeDirectory.path(), {}, {}, false);
+        Calculator calculator;
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("calculator", &calculator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.load(QUrl("qrc:/Progcalc/Main.qml"));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        calculator.SetInput("1 + 1");
+        calculator.Commit();
+        window->setProperty("panel", 1);
+        QTest::qWait(50);
+
+        auto *button = window->findChild<QQuickItem *>("clearHistory");
+        QVERIFY(button);
+        QVERIFY(button->isVisible());
+        const QPoint centre = button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
+        QTest::mouseClick(window, Qt::LeftButton, {}, centre);
+        QVERIFY(button->property("confirming").toBool());
+        QCOMPARE(calculator.HistoryList().size(), 1);
+        QTest::mouseClick(window, Qt::LeftButton, {}, centre);
+        QVERIFY(calculator.HistoryList().isEmpty());
     }
 
     void HistoryIsWrittenInTheCurrentBase()
