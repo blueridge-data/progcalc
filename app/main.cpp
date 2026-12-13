@@ -11,8 +11,30 @@
 // The QML module is built into a static library, so its plugin has to be registered by hand.
 Q_IMPORT_QML_PLUGIN(ProgcalcPlugin)
 
+namespace
+{
+
+QtMessageHandler defaultHandler = nullptr;
+
+// Qt 6.12 asks the desktop portal for its settings before it registers the app with it, so the
+// portal turns the registration down and Qt warns on every start, as it does for every Qt app on
+// the desktop. Nothing is lost by it: only sandboxed apps need the registration. That one message
+// is dropped; the rest go on as Qt would have them.
+void FilterMessages(QtMsgType type, const QMessageLogContext &context, const QString &message)
+{
+    if (type == QtWarningMsg && qstrcmp(context.category, "qt.qpa.services") == 0 &&
+        message.startsWith("Failed to register with host portal"))
+    {
+        return;
+    }
+    defaultHandler(type, context, message);
+}
+
+} // namespace
+
 int main(int argc, char *argv[])
 {
+    defaultHandler = qInstallMessageHandler(FilterMessages);
     QGuiApplication app(argc, argv);
     app.setApplicationName("progcalc");
     // Lets the compositor and launcher match the window to progcalc.desktop and its icon.
