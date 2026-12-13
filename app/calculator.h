@@ -51,6 +51,8 @@ class Calculator : public QObject
     // The layout whose fields are shown, or empty for none. Real mode always shows IEEE double; the
     // layout picked in integer mode comes back when it ends.
     Q_PROPERTY(QString layout READ LayoutName WRITE SetLayoutName NOTIFY LayoutsChanged)
+    // The color theme chosen in the window, kept with the rest of the state; empty for System.
+    Q_PROPERTY(QString colorTheme READ ColorTheme WRITE SetColorTheme NOTIFY ColorThemeChanged)
     // The shown layout's fields in the word, highest first, as {name, high, low, width, clipped,
     // color, value, dec}: high is cut to the word (clipped says so), color numbers the fields so
     // neighbours differ, and value is the field read on its own, in the current base.
@@ -101,6 +103,8 @@ class Calculator : public QObject
     QVariantList LayoutList() const;
     QString LayoutName() const;
     void SetLayoutName(const QString &name);
+    QString ColorTheme() const;
+    void SetColorTheme(const QString &theme);
     QVariantList FieldList() const;
     QVariantList BitFields() const;
     bool Pinned() const;
@@ -168,8 +172,9 @@ class Calculator : public QObject
     // Returns why it can't, if it can't: it doesn't read, or doesn't fit.
     Q_INVOKABLE QString SetField(int high, int low, const QString &text);
 
-    // Everything worth keeping between runs: the modes, ans, the variables, the last expression
-    // and the history. Restoring ignores anything missing or malformed, field by field.
+    // Everything worth keeping between runs: the modes, ans, the variables, the last expression,
+    // the history and the color theme. Restoring ignores anything missing or malformed, field by
+    // field.
     QJsonObject SaveState() const;
     void RestoreState(const QJsonObject &state);
 
@@ -180,6 +185,7 @@ class Calculator : public QObject
     void LayoutsChanged();
     void InputChanged();
     void ModeChanged();
+    void ColorThemeChanged();
     void DisplayChanged();
 
   private:
@@ -245,6 +251,7 @@ class Calculator : public QObject
     // The user's layouts, in the order they were made, and the one picked, if any.
     std::vector<progcalc::Layout> savedLayouts_;
     QString layoutName_;
+    QString colorTheme_;
     // The pinned value, kept as ans is so that each mode reads it in its own way, and the history
     // expression it came from, if any.
     std::optional<progcalc::Value> pin_;

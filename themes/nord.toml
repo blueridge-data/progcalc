@@ -1,0 +1,38 @@
+# Nord, as Emacs's nord-theme has it: frost cyan for the accent, a brightened nord3 for comments,
+# for progcalc. Choose it in the window with Alt+T.
+#
+# To make your own, copy this file to ~/.local/share/progcalc/themes/ under a new file name, and
+# change its name and colors: progcalc picks it up as soon as it is saved. A file of the same name
+# as a built-in theme takes its place. Any color left out is mixed from background and foreground,
+# or progcalc's own.
+
+name = "Nord"
+mode = "dark"
+
+# Selected buttons, the active base, operator keys and focus borders (nord8).
+accent = "#88c0d0"
+background = "#2e3440"
+# Panels raised from the background (nord1, Emacs's current line). Dark themes only.
+lighter_background = "#3b4252"
+foreground = "#d8dee9"
+# Faint text: the bit grid's edge numbers, the quietest hints (Emacs's comments). Secondary text is
+# mixed.
+dark_foreground = "#616e88"
+# Borders (nord3).
+muted = "#4c566a"
+# Behind selected text and selected bits (nord2, Emacs's region).
+selection = "#434c5e"
+
+# Errors, and bits clear where the pinned value has them set (nord11).
+red = "#bf616a"
+# Bits set where the pinned value has them clear, a match with the pin, and "copied" (nord14).
+green = "#a3be8c"
+# Set bits (nord7).
+cyan = "#8fbcbb"
+
+# The layout's fields are tinted blue, yellow, green and magenta in turn (nord9, 13, 14, 15).
+blue = "#81a1c1"
+yellow = "#ebcb8b"
+magenta = "#b48ead"
+# Not used yet (nord12).
+orange = "#d08770"

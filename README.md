@@ -6,22 +6,31 @@ fields of a register, a value can be pinned and compared against, and history an
 
 It runs on Omarchy (Arch, current Qt), Ubuntu 24.04 (Qt 6.4) and Ubuntu 22.04 (Qt 6.2, the oldest supported).
 
-## Colors
+## Themes
 
-On Omarchy, progcalc follows the current Omarchy theme, live. Elsewhere, such as GNOME on Ubuntu, it uses neutral greys
-in the desktop's light or dark, with Ubuntu's accent color from Settings → Appearance.
+Alt+T steps through the color themes while progcalc runs, and Alt+Shift+T steps back; the choice is kept between
+runs. The first, System, follows the current Omarchy theme on Omarchy. Elsewhere, such as GNOME on Ubuntu, it uses
+neutral greys in the desktop's light or dark, with Ubuntu's accent color from Settings → Appearance.
 
-To pick the colors yourself there, put a `colors.toml` in Omarchy's format in `~/.config/progcalc/`. Any of its colors
-win, and the rest stay as they were; it is taken up as soon as it is saved. `examples/` has one of each to start from,
-with what every color is for: `colors-dark.toml` (Nord) and `colors-light.toml` (Nord's light background, its colors
-darkened to read on it). An Omarchy theme's own `colors.toml` works too.
+The others are progcalc's own, the same on every desktop:
+
+| Theme | |
+|---|---|
+| Nord | as Emacs's nord-theme has it |
+| Nord Light | Nord's light background, its colors darkened to read on it |
+| Tomorrow Night, Day, Eighties, Blue and Bright | as Emacs's `color-theme-sanityinc-tomorrow` has them |
+
+Each is a `colors.toml` in Omarchy's format, in `themes/`. They are built into progcalc, and the packages also install
+them in `/usr/share/progcalc/themes/`.
+
+To make your own, copy one to `~/.local/share/progcalc/themes/` under a new file name and change its `name` and colors.
+progcalc takes it up as soon as it is saved. A file named like a built-in theme takes that theme's place. Each file
+says what its colors are for; any left out are mixed from the background and foreground.
 
 ```bash
-mkdir -p ~/.config/progcalc && cp examples/colors-dark.toml ~/.config/progcalc/colors.toml
+mkdir -p ~/.local/share/progcalc/themes
+cp /usr/share/progcalc/themes/tomorrow-night.toml ~/.local/share/progcalc/themes/mine.toml
 ```
-
-Its `mode = "light"` or `"dark"`, or failing that its background, says light or dark; without either, the desktop
-does. On Omarchy the file is not used.
 
 ## Building
 

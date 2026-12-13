@@ -11,10 +11,13 @@
 
 // The colors, corner rounding and text size the window follows, live.
 //
-// On Omarchy, the palette comes from the current theme's colors.toml and the rounding from
-// Hyprland. Elsewhere, such as GNOME on Ubuntu, a built-in palette follows the desktop's light or
-// dark preference and Ubuntu's accent color, and ~/.config/progcalc/colors.toml, in Omarchy's
-// format, overrides any of its colors. The text size follows GNOME's text scaling factor, which
+// The palette is one of progcalc's themes, chosen in the window, or System. Themes are colors.toml
+// files in Omarchy's format: built in, installed in $XDG_DATA_DIRS/progcalc/themes, or the user's
+// own in ~/.local/share/progcalc/themes, a later one taking the place of an earlier of the same
+// name. System, the default, follows the current Omarchy theme on Omarchy; elsewhere, such as GNOME
+// on Ubuntu, a built-in palette follows the desktop's light or dark preference and Ubuntu's accent.
+//
+// The rounding comes from Hyprland, and the text size follows GNOME's text scaling factor, which
 // Omarchy also sets.
 class Theme : public QObject
 {
@@ -27,6 +30,7 @@ class Theme : public QObject
     Q_PROPERTY(QColor border READ Border NOTIFY Changed)
     Q_PROPERTY(QColor muted READ Muted NOTIFY Changed)
     Q_PROPERTY(QColor faint READ Faint NOTIFY Changed)
+    Q_PROPERTY(QColor selection READ Selection NOTIFY Changed)
     Q_PROPERTY(QColor red READ Red NOTIFY Changed)
     Q_PROPERTY(QColor yellow READ Yellow NOTIFY Changed)
     Q_PROPERTY(QColor green READ Green NOTIFY Changed)
@@ -34,6 +38,10 @@ class Theme : public QObject
     Q_PROPERTY(QColor magenta READ Magenta NOTIFY Changed)
     Q_PROPERTY(QColor cyan READ Cyan NOTIFY Changed)
     Q_PROPERTY(bool light READ Light NOTIFY Changed)
+    // The chosen theme's file name without .toml, or empty for System; and its name to show.
+    Q_PROPERTY(QString selected READ Selected WRITE SetSelected NOTIFY Changed)
+    Q_PROPERTY(QString name READ Name NOTIFY Changed)
+    Q_PROPERTY(QStringList themes READ Themes NOTIFY Changed)
     Q_PROPERTY(int radius READ Radius NOTIFY Changed)
     Q_PROPERTY(double textScale READ TextScale NOTIFY Changed)
 
@@ -44,13 +52,15 @@ class Theme : public QObject
         bool light = false;
         // Whether the file says light or dark, by a mode or a background; if not, the desktop does.
         bool hasMode = false;
+        // Its name = "..." line, if it has one.
+        QString name;
     };
 
-    // Tests pass a temp theme directory, a fake hyprctl and their own event socket, leave the
-    // desktop's settings out, and pass their own colors file, or none.
+    // Tests pass a temp Omarchy theme directory, a fake hyprctl and their own event socket, leave
+    // the desktop's settings out, and pass their own folder of user themes, or none.
     explicit Theme(QObject *parent = nullptr, const QString &themeDirectory = {}, const QString &hyprctl = {},
                    const QString &hyprlandEvents = {}, bool followDesktopSettings = true,
-                   const QString &userColors = {});
+                   const QString &userThemes = {});
     ~Theme() override;
 
     QColor Accent() const;
@@ -63,6 +73,8 @@ class Theme : public QObject
     // Secondary text, and text quieter still (leading zero bits).
     QColor Muted() const;
     QColor Faint() const;
+    // Behind selected text and selected bits.
+    QColor Selection() const;
     QColor Red() const;
     QColor Yellow() const;
     QColor Green() const;
@@ -70,6 +82,14 @@ class Theme : public QObject
     QColor Magenta() const;
     QColor Cyan() const;
     bool Light() const;
+    QString Selected() const;
+    // An unknown name is kept, and System used until a theme of that name turns up.
+    void SetSelected(const QString &selected);
+    QString Name() const;
+    // Every theme's file name, in the order of their names; System is not among them.
+    QStringList Themes() const;
+    // The theme step places on from the current one, System included, wrapping round.
+    Q_INVOKABLE QString Neighbour(int step) const;
     int Radius() const;
     double TextScale() const;
 
@@ -93,10 +113,26 @@ class Theme : public QObject
     void ReadDesktopSetting(const QString &group, const QString &key);
     void ApplyDesktopSetting(const QString &group, const QString &key, const QVariant &value);
 
+    struct ThemeFile
+    {
+        QString id;
+        QString name;
+        Palette palette;
+    };
+    void LoadThemes();
+    const ThemeFile *FindTheme(const QString &id) const;
+
     QString directory_;
-    QString userColors_;
+    // Folders of themes, the built-in ones first, each taking the place of the ones before; and
+    // the user's, which is watched.
+    QStringList themeFolders_;
+    QString userThemes_;
+    QList<ThemeFile> themes_;
+    QString requested_;
+    QString selected_;
     QHash<QString, QColor> colors_;
-    bool hasOmarchyTheme_ = false;
+    // Only System, without Omarchy, takes the desktop's accent.
+    bool usesDesktopAccent_ = true;
     bool light_ = false;
     // Whether light or dark is the desktop's to say: without Omarchy, and with no colors file that
     // says.

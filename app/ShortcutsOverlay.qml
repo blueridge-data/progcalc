@@ -17,6 +17,7 @@ Popup {
         ["Alt+R", "Integer / floating point"],
         ["Ctrl+C", "Copy the result, when nothing is selected"],
         ["Ctrl+P", "Pin the result to compare against, or unpin it; pin names it"],
+        ["Alt+T", "Next color theme; Alt+Shift+T, the one before"],
         ["F1  or  Ctrl+?", "Show these shortcuts"],
         ["Ctrl+Q", "Quit"]
     ]

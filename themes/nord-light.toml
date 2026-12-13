@@ -1,0 +1,35 @@
+# Nord Light: Nord's Snow Storm background, with its colors darkened until they read on it as
+# text (4.5:1), for progcalc. Choose it in the window with Alt+T.
+#
+# To make your own, copy this file to ~/.local/share/progcalc/themes/ under a new file name, and
+# change its name and colors: progcalc picks it up as soon as it is saved. A file of the same name
+# as a built-in theme takes its place. Any color left out is mixed from background and foreground,
+# or progcalc's own.
+
+name = "Nord Light"
+mode = "light"
+
+# Selected buttons, the active base, operator keys and focus borders.
+accent = "#4c6e9c"
+background = "#eceff4"
+foreground = "#2e3440"
+# Secondary text: the base labels, hints.
+light_foreground = "#4c566a"
+# Faint text: the bit grid's edge numbers, the quietest hints.
+dark_foreground = "#7b88a1"
+# Borders.
+muted = "#c8d0dc"
+# Behind selected text and selected bits.
+selection = "#d8dee9"
+
+# Errors, and bits that are clear where the pinned value has them set.
+red = "#a3434d"
+# Bits that are set where the pinned value has them clear, a match with the pin, and "copied".
+green = "#477030"
+# Set bits.
+cyan = "#2f7585"
+
+# The layout's fields are tinted blue, yellow, green and magenta in turn.
+blue = "#4c6e9c"
+yellow = "#7d600f"
+magenta = "#8c5a85"

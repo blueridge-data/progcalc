@@ -1,0 +1,36 @@
+# Tomorrow Night, from Emacs's color-theme-sanityinc-tomorrow,
+# for progcalc. Choose it in the window with Alt+T.
+#
+# To make your own, copy this file to ~/.local/share/progcalc/themes/ under a new file name, and
+# change its name and colors: progcalc picks it up as soon as it is saved. A file of the same name
+# as a built-in theme takes its place. Any color left out is mixed from background and foreground,
+# or progcalc's own.
+
+name = "Tomorrow Night"
+mode = "dark"
+
+# Selected buttons, the active base, operator keys and focus borders.
+accent = "#81a2be"
+background = "#1d1f21"
+# Panels raised from the background (Tomorrow's current line). Dark themes only.
+lighter_background = "#282a2e"
+foreground = "#c5c8c6"
+# Secondary text: base labels, bit details (Tomorrow's comments). Faint text is mixed.
+light_foreground = "#969896"
+# Borders, and behind selected text and selected bits.
+muted = "#373b41"
+selection = "#373b41"
+
+# Errors, and bits clear where the pinned value has them set.
+red = "#cc6666"
+# Bits set where the pinned value has them clear, a match with the pin, and "copied".
+green = "#b5bd68"
+# Set bits (Tomorrow's aqua).
+cyan = "#8abeb7"
+
+# The layout's fields are tinted blue, yellow, green and magenta in turn.
+blue = "#81a2be"
+yellow = "#f0c674"
+magenta = "#b294bb"
+# Not used yet.
+orange = "#de935f"

@@ -292,7 +292,7 @@ ColumnLayout {
                                         width: pad.cellWidth
                                         height: pad.cellHeight
                                         radius: Math.min(3, theme.radius)
-                                        color: selected ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.42)
+                                        color: selected ? theme.selection
                                              : changed ? (set ? Qt.rgba(theme.green.r, theme.green.g, theme.green.b, 0.35)
                                                               : Qt.rgba(theme.red.r, theme.red.g, theme.red.b, 0.3))
                                              : field !== null ? pad.fieldColor(field, highlighted ? 0.45 : 0.16)

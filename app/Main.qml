@@ -117,6 +117,26 @@ ApplicationWindow {
         onActivated: calculator.TogglePin()
     }
     Shortcut {
+        sequence: "Alt+T"
+        onActivated: window.stepTheme(1)
+    }
+    Shortcut {
+        sequence: "Alt+Shift+T"
+        onActivated: window.stepTheme(-1)
+    }
+
+    // The theme follows the choice kept in the state, which outlives the run.
+    Binding {
+        target: theme
+        property: "selected"
+        value: calculator.colorTheme
+    }
+
+    function stepTheme(step) {
+        calculator.colorTheme = theme.Neighbour(step);
+        themeNotice.show();
+    }
+    Shortcut {
         sequences: ["F1", "Ctrl+?", "Ctrl+/"]
         onActivated: shortcuts.open()
     }
@@ -255,8 +275,8 @@ ApplicationWindow {
                         font.family: "monospace"
                         font.pixelSize: 17 * window.textScale
                         color: theme.foreground
-                        selectionColor: theme.accent
-                        selectedTextColor: theme.accentForeground
+                        selectionColor: theme.selection
+                        selectedTextColor: theme.foreground
                         selectByMouse: true
                         onTextEdited: calculator.input = text
 
@@ -557,5 +577,51 @@ ApplicationWindow {
 
         objectName: "shortcuts"
         onClosed: entry.forceActiveFocus()
+    }
+
+    // The theme's name, for a moment after Alt+T.
+    Rectangle {
+        id: themeNotice
+
+        objectName: "themeNotice"
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 24 * window.textScale
+        width: noticeText.implicitWidth + 32 * window.textScale
+        height: noticeText.implicitHeight + 16 * window.textScale
+        radius: Math.min(6, theme.radius)
+        color: theme.surface
+        border.color: theme.accent
+        opacity: 0
+        visible: opacity > 0
+
+        function show() {
+            fade.stop();
+            opacity = 1;
+            hold.restart();
+        }
+
+        Text {
+            id: noticeText
+
+            anchors.centerIn: parent
+            text: "Theme: " + theme.name + "  ·  Alt+T"
+            color: theme.foreground
+            font.pixelSize: 13 * window.textScale
+        }
+        Timer {
+            id: hold
+
+            interval: 1400
+            onTriggered: fade.start()
+        }
+        NumberAnimation {
+            id: fade
+
+            target: themeNotice
+            property: "opacity"
+            to: 0
+            duration: 300
+        }
     }
 }

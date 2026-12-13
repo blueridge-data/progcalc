@@ -81,19 +81,28 @@ QColor Mix(const QColor &from, const QColor &to, double share)
 } // namespace
 
 Theme::Theme(QObject *parent, const QString &themeDirectory, const QString &hyprctl, const QString &hyprlandEvents,
-             bool followDesktopSettings, const QString &userColors)
+             bool followDesktopSettings, const QString &userThemes)
     : QObject(parent),
       directory_(themeDirectory.isEmpty() ? QDir::homePath() + "/.local/state/omarchy/current" : themeDirectory)
 {
-    // The user's own colors, where the desktop keeps settings. Tests, which give a theme
-    // directory, give their own file or none, so the real one is never read.
-    if (!userColors.isEmpty())
+    // Tests, which give a theme directory, give their own user themes or none, so the real ones
+    // are never read.
+    themeFolders_ << ":/themes";
+    if (!userThemes.isEmpty())
     {
-        userColors_ = userColors;
+        userThemes_ = userThemes;
+        themeFolders_ << userThemes_;
     }
     else if (themeDirectory.isEmpty())
     {
-        userColors_ = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/progcalc/colors.toml";
+        // Listed most important first; read last, so they take the place of the others.
+        QStringList installed = QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation);
+        std::reverse(installed.begin(), installed.end());
+        for (const QString &folder : installed)
+        {
+            themeFolders_ << folder + "/progcalc/themes";
+        }
+        userThemes_ = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/progcalc/themes";
     }
 
     debounce_.setSingleShot(true);
@@ -219,19 +228,29 @@ QColor Theme::Surface() const
     return Mix(Background(), Foreground(), light_ ? 0.04 : 0.06);
 }
 
+// Borders, dimmed text and selections take the theme's own colors for them, as Omarchy's apps do,
+// and are mixed from background and foreground where a theme doesn't give them.
 QColor Theme::Border() const
 {
-    return Mix(Background(), Foreground(), 0.16);
+    return colors_.value("muted", Mix(Background(), Foreground(), 0.16));
 }
 
 QColor Theme::Muted() const
 {
-    return Mix(Foreground(), Background(), 0.42);
+    // Some themes set light_foreground to the foreground itself, which would leave nothing dimmed.
+    const QColor dimmed = colors_.value("light_foreground");
+    return dimmed.isValid() && dimmed != Foreground() ? dimmed : Mix(Foreground(), Background(), 0.42);
 }
 
 QColor Theme::Faint() const
 {
-    return Mix(Foreground(), Background(), 0.72);
+    return colors_.value("dark_foreground", Mix(Foreground(), Background(), 0.72));
+}
+
+QColor Theme::Selection() const
+{
+    const QColor accent = Accent();
+    return colors_.value("selection", QColor::fromRgbF(accent.redF(), accent.greenF(), accent.blueF(), 0.4f));
 }
 
 QColor Theme::Red() const
@@ -290,10 +309,17 @@ Theme::Palette Theme::ReadThemeColors(const QString &path)
 
     static const QRegularExpression entry(
         R"re(^\s*([a-z0-9_]+)\s*=\s*(["']?)(#[0-9a-fA-F]{6}|light|dark)\2\s*(#.*)?$)re");
+    static const QRegularExpression nameEntry(R"re(^\s*name\s*=\s*(["'])(.+?)\1\s*(#.*)?$)re");
     QHash<QString, QString> modes;
     while (!file.atEnd())
     {
-        const auto match = entry.match(QString::fromUtf8(file.readLine()).trimmed());
+        const QString line = QString::fromUtf8(file.readLine()).trimmed();
+        if (const auto name = nameEntry.match(line); name.hasMatch())
+        {
+            palette.name = name.captured(2);
+            continue;
+        }
+        const auto match = entry.match(line);
         if (!match.hasMatch())
         {
             continue;
@@ -373,7 +399,7 @@ QColor Theme::Color(const QString &key) const
     {
         return *color;
     }
-    if (key == "accent" && !hasOmarchyTheme_ && desktopAccent_.isValid())
+    if (key == "accent" && usesDesktopAccent_ && desktopAccent_.isValid())
     {
         return desktopAccent_;
     }
@@ -399,16 +425,20 @@ void Theme::ReloadTheme()
     }
     QStringList candidates{ancestor, QFileInfo(ancestor).absolutePath(), directory_, directory_ + "/theme",
                            directory_ + "/theme/colors.toml"};
-    // The user's colors file and its folder, or the nearest folder there is, for when it's made.
-    if (!userColors_.isEmpty())
+    // The user's themes, each file, and their folder or the nearest folder there is, for when it's
+    // made.
+    if (!userThemes_.isEmpty())
     {
-        QString folder = QFileInfo(userColors_).absolutePath();
-        candidates << userColors_ << folder;
+        QString folder = userThemes_;
         while (!QFileInfo::exists(folder) && folder != "/")
         {
             folder = QFileInfo(folder).absolutePath();
         }
         candidates << folder;
+        for (const QFileInfo &file : QDir(userThemes_).entryInfoList({"*.toml"}, QDir::Files))
+        {
+            candidates << file.absoluteFilePath();
+        }
     }
     candidates.removeDuplicates();
     for (const QString &path : candidates)
@@ -419,22 +449,109 @@ void Theme::ReloadTheme()
         }
     }
 
-    // Omarchy's theme, as it is; without it, the user's colors file over the built-in palette.
-    Palette palette = ReadThemeColors(directory_ + "/theme/colors.toml");
-    const bool hasTheme = !palette.colors.isEmpty();
-    if (!hasTheme && !userColors_.isEmpty())
+    const QStringList themesBefore = Themes();
+    LoadThemes();
+
+    // The chosen theme; or System: Omarchy's theme where there is one, the built-in palette and
+    // the desktop's accent where there isn't.
+    Palette palette;
+    bool usesDesktopAccent = false;
+    const ThemeFile *chosen = FindTheme(requested_);
+    if (chosen != nullptr)
     {
-        palette = ReadThemeColors(userColors_);
+        palette = chosen->palette;
+        followsDesktopLight_ = !palette.hasMode;
     }
-    followsDesktopLight_ = !hasTheme && !palette.hasMode;
+    else
+    {
+        palette = ReadThemeColors(directory_ + "/theme/colors.toml");
+        usesDesktopAccent = palette.colors.isEmpty();
+        followsDesktopLight_ = palette.colors.isEmpty();
+    }
+    const QString selected = chosen != nullptr ? chosen->id : QString();
     const bool light = followsDesktopLight_ ? desktopPrefersLight_ : palette.light;
-    if (palette.colors != colors_ || light != light_ || hasTheme != hasOmarchyTheme_)
+    if (palette.colors != colors_ || light != light_ || usesDesktopAccent != usesDesktopAccent_ ||
+        selected != selected_ || Themes() != themesBefore)
     {
         colors_ = palette.colors;
         light_ = light;
-        hasOmarchyTheme_ = hasTheme;
+        usesDesktopAccent_ = usesDesktopAccent;
+        selected_ = selected;
         emit Changed();
     }
+}
+
+void Theme::LoadThemes()
+{
+    QHash<QString, ThemeFile> byId;
+    for (const QString &folder : themeFolders_)
+    {
+        for (const QFileInfo &file : QDir(folder).entryInfoList({"*.toml"}, QDir::Files))
+        {
+            Palette palette = ReadThemeColors(file.absoluteFilePath());
+            if (palette.colors.isEmpty())
+            {
+                continue;
+            }
+            const QString id = file.completeBaseName();
+            const QString name = palette.name.isEmpty() ? id : palette.name;
+            byId.insert(id, {id, name, palette});
+        }
+    }
+    themes_ = byId.values();
+    std::sort(themes_.begin(), themes_.end(), [](const ThemeFile &a, const ThemeFile &b) {
+        return QString::compare(a.name, b.name, Qt::CaseInsensitive) < 0;
+    });
+}
+
+const Theme::ThemeFile *Theme::FindTheme(const QString &id) const
+{
+    for (const ThemeFile &theme : themes_)
+    {
+        if (theme.id == id)
+        {
+            return &theme;
+        }
+    }
+    return nullptr;
+}
+
+QString Theme::Selected() const
+{
+    return selected_;
+}
+
+void Theme::SetSelected(const QString &selected)
+{
+    if (selected != requested_)
+    {
+        requested_ = selected;
+        ReloadTheme();
+    }
+}
+
+QString Theme::Name() const
+{
+    const ThemeFile *theme = FindTheme(selected_);
+    return theme != nullptr ? theme->name : QStringLiteral("System");
+}
+
+QStringList Theme::Themes() const
+{
+    QStringList ids;
+    for (const ThemeFile &theme : themes_)
+    {
+        ids << theme.id;
+    }
+    return ids;
+}
+
+QString Theme::Neighbour(int step) const
+{
+    const QStringList choices = QStringList{QString()} + Themes();
+    const int at = std::max<int>(0, choices.indexOf(selected_));
+    const int count = static_cast<int>(choices.size());
+    return choices.at(((at + step) % count + count) % count);
 }
 
 void Theme::RefreshRounding()

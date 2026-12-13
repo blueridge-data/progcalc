@@ -43,7 +43,7 @@ Rectangle {
         font.family: box.monospace ? "monospace" : Qt.application.font.family
         font.pixelSize: 14 * theme.textScale
         color: theme.foreground
-        selectionColor: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.4)
+        selectionColor: theme.selection
         selectedTextColor: theme.foreground
         onAccepted: box.accepted()
         Keys.onEscapePressed: box.escaped()

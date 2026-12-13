@@ -60,6 +60,9 @@ qt_add_qml_module(progcalc_ui
     OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/Progcalc
     QML_FILES ${PROGCALC_QML}
 )
+# The themes are built in, so every build has them, and installed, as files to start one's own from.
+file(GLOB PROGCALC_THEMES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/themes/*.toml)
+qt_add_resources(progcalc_ui "themes" PREFIX /themes BASE themes FILES ${PROGCALC_THEMES})
 target_include_directories(progcalc_ui PUBLIC app)
 target_link_libraries(progcalc_ui PUBLIC Qt6::DBus Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 progcalc_engine)
 
@@ -71,6 +74,7 @@ install(TARGETS progcalc RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 # Beside the desktop's own calculator, not in its place: its own name, entry and icon.
 install(FILES packaging/progcalc.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES packaging/progcalc.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+install(FILES ${PROGCALC_THEMES} DESTINATION ${CMAKE_INSTALL_DATADIR}/progcalc/themes)
 
 # A .deb for the Ubuntu it is built on, made with cpack -G DEB in that Ubuntu's container
 # (bin/package ubuntu or ubuntu22). The libraries it links are found by dpkg-shlibdeps; the QML
@@ -112,6 +116,4 @@ add_test(NAME engine_tests COMMAND engine_tests)
 
 qt_add_executable(app_tests tests/app_tests.cpp)
 target_link_libraries(app_tests PRIVATE progcalc_ui progcalc_uiplugin Qt6::Test)
-# The examples in the source tree are read as they are.
-target_compile_definitions(app_tests PRIVATE PROGCALC_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 add_test(NAME app_tests COMMAND app_tests)

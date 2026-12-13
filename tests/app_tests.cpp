@@ -1312,11 +1312,11 @@ class AppTests : public QObject
         QCOMPARE(themed.Accent(), QColor("#81a1c1"));
     }
 
-    void ThemeTakesTheUsersColors()
+    void ThemeSwitchesToAChosenTheme()
     {
         QTemporaryDir directory;
-        const QString path = directory.path() + "/config/progcalc/colors.toml";
-        const auto write = [&path](const QByteArray &text) {
+        const QString userThemes = directory.path() + "/data/progcalc/themes";
+        const auto write = [](const QString &path, const QByteArray &text) {
             QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
             QFile file(path);
             QVERIFY(file.open(QIODevice::WriteOnly));
@@ -1327,56 +1327,150 @@ class AppTests : public QObject
                                       Q_ARG(QDBusVariant, QDBusVariant(value)));
         };
 
-        // Made while progcalc runs, it is taken up; its colors win over Ubuntu's accent.
-        Theme theme(nullptr, directory.path() + "/omarchy", {}, {}, false, path);
+        // System by default: the built-in palette and Ubuntu's accent, without Omarchy.
+        Theme theme(nullptr, directory.path() + "/omarchy", {}, {}, false, userThemes);
         setting(theme, "org.gnome.desktop.interface", "gtk-theme", "Yaru-blue-dark");
+        QVERIFY(theme.Selected().isEmpty());
+        QCOMPARE(theme.Name(), QString("System"));
         QCOMPARE(theme.Accent(), QColor("#0073e5"));
-        write("accent = \"#a3be8c\"\nbackground = \"#fafafa\"\nforeground = \"#202020\"\n");
-        QTRY_COMPARE(theme.Accent(), QColor("#a3be8c"));
-        QCOMPARE(theme.Background(), QColor("#fafafa"));
-        // Its background says light, whatever the desktop prefers.
-        QVERIFY(theme.Light());
-        setting(theme, "org.freedesktop.appearance", "color-scheme", 1u);
-        QVERIFY(theme.Light());
 
-        // A file of only an accent leaves the rest, and light or dark, to the desktop.
-        write("accent = \"#bf616a\"\n");
-        QTRY_COMPARE(theme.Accent(), QColor("#bf616a"));
+        // A built-in theme, chosen by its file name, takes the place of all of it.
+        QVERIFY(theme.Themes().contains("tomorrow-night"));
+        theme.SetSelected("tomorrow-night");
+        QCOMPARE(theme.Selected(), QString("tomorrow-night"));
+        QCOMPARE(theme.Name(), QString("Tomorrow Night"));
+        QCOMPARE(theme.Accent(), QColor("#81a2be"));
+        QCOMPARE(theme.Background(), QColor("#1d1f21"));
         QVERIFY(!theme.Light());
-        QCOMPARE(theme.Background(), QColor("#242424"));
+        // Its mode says dark, whatever the desktop prefers.
         setting(theme, "org.freedesktop.appearance", "color-scheme", 0u);
-        QVERIFY(theme.Light());
+        QVERIFY(!theme.Light());
 
-        // Omarchy's theme wins over it.
-        QVERIFY(QDir().mkpath(directory.path() + "/omarchy/theme"));
-        QFile colors(directory.path() + "/omarchy/theme/colors.toml");
-        QVERIFY(colors.open(QIODevice::WriteOnly));
-        colors.write("accent = \"#81a1c1\"\nbackground = \"#2e3440\"\n");
-        colors.close();
-        Theme themed(nullptr, directory.path() + "/omarchy", {}, {}, false, path);
+        // Stepping runs through the themes in the order of their names, System first, and wraps.
+        const QStringList themes = theme.Themes();
+        QCOMPARE(theme.Neighbour(1), themes.value(themes.indexOf("tomorrow-night") + 1));
+        theme.SetSelected("");
+        QCOMPARE(theme.Neighbour(1), themes.first());
+        QCOMPARE(theme.Neighbour(-1), themes.last());
+
+        // A user's theme made while progcalc runs is taken up, and one of a built-in theme's name
+        // takes its place.
+        write(userThemes + "/mine.toml", "name = \"Mine\"\naccent = \"#a3be8c\"\nbackground = \"#fafafa\"\n");
+        QTRY_VERIFY(theme.Themes().contains("mine"));
+        theme.SetSelected("mine");
+        QCOMPARE(theme.Name(), QString("Mine"));
+        QCOMPARE(theme.Accent(), QColor("#a3be8c"));
+        QVERIFY(theme.Light());
+        write(userThemes + "/tomorrow-night.toml", "name = \"My Night\"\naccent = \"#bf616a\"\nmode = \"dark\"\n");
+        QTRY_VERIFY(theme.Themes().count("tomorrow-night") == 1 && theme.Themes().size() == themes.size() + 1);
+        theme.SetSelected("tomorrow-night");
+        QCOMPARE(theme.Name(), QString("My Night"));
+        QCOMPARE(theme.Accent(), QColor("#bf616a"));
+
+        // A theme that isn't there is System until it turns up.
+        theme.SetSelected("later");
+        QVERIFY(theme.Selected().isEmpty());
+        QCOMPARE(theme.Accent(), QColor("#0073e5"));
+        write(userThemes + "/later.toml", "accent = \"#123456\"\n");
+        QTRY_COMPARE(theme.Selected(), QString("later"));
+        QCOMPARE(theme.Name(), QString("later"));
+
+        // A chosen theme wins over Omarchy's too.
+        write(directory.path() + "/omarchy/theme/colors.toml", "accent = \"#81a1c1\"\nbackground = \"#2e3440\"\n");
+        Theme themed(nullptr, directory.path() + "/omarchy", {}, {}, false, userThemes);
         QCOMPARE(themed.Accent(), QColor("#81a1c1"));
-        QVERIFY(!themed.Light());
+        themed.SetSelected("tomorrow-day");
+        QCOMPARE(themed.Accent(), QColor("#4271ae"));
+        QVERIFY(themed.Light());
     }
 
-    void ExampleColorsAreRead()
+    void ThemeChoiceIsKeptAndSteppedFromTheWindow()
     {
-        const QStringList keys{"accent", "background", "foreground", "red", "green",
-                               "blue",   "yellow",     "magenta",    "cyan"};
-        for (const char *name : {"dark", "light"})
+        QTemporaryDir directory;
+        Theme theme(nullptr, directory.path(), {}, {}, false, directory.path() + "/none");
+        Calculator calculator;
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("calculator", &calculator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.load(QUrl("qrc:/Progcalc/Main.qml"));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+
+        const QStringList themes = theme.Themes();
+        QTest::keyClick(window, Qt::Key_T, Qt::AltModifier);
+        QCOMPARE(calculator.ColorTheme(), themes.first());
+        QCOMPARE(theme.Selected(), themes.first());
+        auto *notice = window->findChild<QQuickItem *>("themeNotice");
+        QVERIFY(notice);
+        QTRY_VERIFY(notice->isVisible());
+        QTest::keyClick(window, Qt::Key_T, Qt::AltModifier | Qt::ShiftModifier);
+        QTest::keyClick(window, Qt::Key_T, Qt::AltModifier | Qt::ShiftModifier);
+        QCOMPARE(calculator.ColorTheme(), themes.last());
+        QTRY_VERIFY(!notice->isVisible());
+
+        // Kept with the state, and taken up again when it's read.
+        Calculator restored;
+        restored.RestoreState(calculator.SaveState());
+        QCOMPARE(restored.ColorTheme(), themes.last());
+    }
+    void BuiltInThemesAreRead()
+    {
+        const QStringList keys{"accent", "background", "foreground", "red",   "green",    "blue",
+                               "yellow", "magenta",    "cyan",       "muted", "selection"};
+        const QStringList files = QDir(":/themes").entryList({"*.toml"});
+        QVERIFY(files.contains("tomorrow-night.toml"));
+        QVERIFY(files.contains("nord.toml"));
+        for (const QString &file : files)
         {
-            const QString path = QString(PROGCALC_SOURCE_DIR) + "/examples/colors-" + name + ".toml";
+            const QString path = ":/themes/" + file;
             const Theme::Palette palette = Theme::ReadThemeColors(path);
             for (const QString &key : keys)
             {
                 QVERIFY2(palette.colors.contains(key), qPrintable(path + " lacks " + key));
             }
-            QVERIFY(palette.hasMode);
-            QCOMPARE(palette.light, QString(name) == "light");
-
-            Theme theme(nullptr, QDir::tempPath() + "/progcalc-no-omarchy", {}, {}, false, path);
-            QCOMPARE(theme.Light(), QString(name) == "light");
-            QCOMPARE(theme.Accent(), palette.colors.value("accent"));
+            QVERIFY2(palette.hasMode, qPrintable(path));
+            QVERIFY2(!palette.name.isEmpty(), qPrintable(path));
+            // Dimmed text stays between the text and the background: secondary, then faint.
+            Theme theme(nullptr, QDir::tempPath() + "/progcalc-no-omarchy", {}, {}, false, "/nonexistent");
+            theme.SetSelected(QFileInfo(file).completeBaseName());
+            QCOMPARE(theme.Name(), palette.name);
+            const auto distance = [&theme](const QColor &color) {
+                return std::abs(color.lightness() - theme.Background().lightness());
+            };
+            QVERIFY2(distance(theme.Muted()) > distance(theme.Faint()), qPrintable(path));
+            QVERIFY2(distance(theme.Foreground()) > distance(theme.Muted()), qPrintable(path));
         }
+    }
+    void ThemeTakesBordersDimmedTextAndSelectionFromTheTheme()
+    {
+        QTemporaryDir directory;
+        QVERIFY(QDir().mkpath(directory.path() + "/theme"));
+        const auto write = [&directory](const QByteArray &text) {
+            QFile colors(directory.path() + "/theme/colors.toml");
+            QVERIFY(colors.open(QIODevice::WriteOnly));
+            colors.write(text);
+        };
+
+        write("background = \"#2e3440\"\nforeground = \"#d8dee9\"\nmuted = \"#4c566a\"\n"
+              "light_foreground = \"#adb5c4\"\ndark_foreground = \"#667080\"\nselection = \"#434c5e\"\n");
+        {
+            Theme theme(nullptr, directory.path(), {}, {}, false);
+            QCOMPARE(theme.Border(), QColor("#4c566a"));
+            QCOMPARE(theme.Muted(), QColor("#adb5c4"));
+            QCOMPARE(theme.Faint(), QColor("#667080"));
+            QCOMPARE(theme.Selection(), QColor("#434c5e"));
+        }
+
+        // Without them, they're mixed; a light_foreground that is the foreground dims nothing, so
+        // it's mixed too.
+        write("accent = \"#808080\"\nbackground = \"#000000\"\nforeground = \"#ffffff\"\n"
+              "light_foreground = \"#ffffff\"\n");
+        Theme theme(nullptr, directory.path(), {}, {}, false);
+        QVERIFY(theme.Muted() != theme.Foreground());
+        QVERIFY(theme.Faint().lightness() < theme.Muted().lightness());
+        QVERIFY(theme.Border().lightness() < theme.Faint().lightness());
+        QCOMPARE(theme.Selection().alphaF(), 0.4f);
     }
 
     void ThemeDecidesLightFromTheBackground()

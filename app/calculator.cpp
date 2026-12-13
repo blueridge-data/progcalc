@@ -563,6 +563,22 @@ void Calculator::SetLayoutName(const QString &name)
     emit StateChanged();
 }
 
+QString Calculator::ColorTheme() const
+{
+    return colorTheme_;
+}
+
+void Calculator::SetColorTheme(const QString &theme)
+{
+    if (theme == colorTheme_)
+    {
+        return;
+    }
+    colorTheme_ = theme;
+    emit ColorThemeChanged();
+    emit StateChanged();
+}
+
 QVariantMap Calculator::ViewOf(const std::vector<progcalc::Field> &fields, size_t i, uint64_t bits, int wordBits)
 {
     const progcalc::Field &field = fields[i];
@@ -1159,6 +1175,7 @@ QJsonObject Calculator::SaveState() const
         {"variables", variables},
         {"history", history},
         {"layout", layoutName_},
+        {"colorTheme", colorTheme_},
         {"layouts", layouts},
     };
 }
@@ -1230,10 +1247,12 @@ void Calculator::RestoreState(const QJsonObject &state)
             savedLayouts_.push_back({name.trimmed().toStdString(), spec.simplified().toStdString()});
         }
     }
+    colorTheme_ = state.value("colorTheme").toString();
     const QString layout = state.value("layout").toString();
     layoutName_ = FindLayout(layout) != nullptr ? layout : QString();
 
     emit ModeChanged();
     emit LayoutsChanged();
+    emit ColorThemeChanged();
     Update();
 }
