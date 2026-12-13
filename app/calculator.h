@@ -10,6 +10,8 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+#include <optional>
+
 // The calculator's state for the window: the entry, the mode, and everything the window shows.
 // The engine does the work; this keeps the state between keystrokes and formats the result.
 //
@@ -55,6 +57,15 @@ class Calculator : public QObject
     Q_PROPERTY(QVariantList fields READ FieldList NOTIFY DisplayChanged)
     // For each bit, from bit 0, the index in fields of the field it is in, or -1.
     Q_PROPERTY(QVariantList bitFields READ BitFields NOTIFY DisplayChanged)
+    // Whether a value is pinned to compare the shown one against.
+    Q_PROPERTY(bool pinned READ Pinned NOTIFY DisplayChanged)
+    // The pinned bits as bitString has the shown ones, or empty when nothing is pinned.
+    Q_PROPERTY(QString pinBitString READ PinBitString NOTIFY DisplayChanged)
+    // How the shown value differs from the pinned one: {pin, label, xor, count, differ, on, off},
+    // the values in hex, and differ, on and off as the bits that differ, turned on and turned
+    // off, highest first with runs as hi:lo ("7:6 4 0"). label is the history expression the pin
+    // came from, if it did. Empty when nothing is pinned.
+    Q_PROPERTY(QVariantMap compare READ Compare NOTIFY DisplayChanged)
 
   public:
     explicit Calculator(QObject *parent = nullptr);
@@ -92,6 +103,9 @@ class Calculator : public QObject
     void SetLayoutName(const QString &name);
     QVariantList FieldList() const;
     QVariantList BitFields() const;
+    bool Pinned() const;
+    QString PinBitString() const;
+    QVariantMap Compare() const;
 
     // Commits the entry's result as ans (and to its variable, for "name = ...") and clears it.
     Q_INVOKABLE void Commit();
@@ -135,6 +149,13 @@ class Calculator : public QObject
     Q_INVOKABLE void ClearHistory();
     Q_INVOKABLE void ForgetVariable(const QString &name);
 
+    // Pins the shown value to compare against, or unpins it; pins a history entry's value (by the
+    // index HistoryList gives), in place of any pin; or unpins. Not kept between runs: a
+    // comparison is for now. pin can then be used in expressions.
+    Q_INVOKABLE void TogglePin();
+    Q_INVOKABLE void PinHistoryEntry(int index);
+    Q_INVOKABLE void Unpin();
+
     // Checks a layout as it is being written, to save as name in place of original (empty for a
     // new one): {nameError, specError, fields}, the fields as {name, high, low}, highest first.
     Q_INVOKABLE QVariantMap CheckLayout(const QString &name, const QString &spec, const QString &original) const;
@@ -174,6 +195,9 @@ class Calculator : public QObject
     const progcalc::Layout *FindLayout(const QString &name) const;
     // The shown layout's fields, highest first, or none.
     std::vector<progcalc::Field> ShownFields() const;
+    // The pinned value's bits as the shown ones are; only while something is pinned.
+    uint64_t PinBits() const;
+    void SetPin(std::optional<progcalc::Value> pin, const QString &label);
 
     QString ExpressionInCurrentBase(const HistoryEntry &entry) const;
     // A value as the result shows it, and as it would be typed, in the current mode and base.
@@ -215,6 +239,10 @@ class Calculator : public QObject
     // The user's layouts, in the order they were made, and the one picked, if any.
     std::vector<progcalc::Layout> savedLayouts_;
     QString layoutName_;
+    // The pinned value, kept as ans is so that each mode reads it in its own way, and the history
+    // expression it came from, if any.
+    std::optional<progcalc::Value> pin_;
+    QString pinLabel_;
 
     // The entry's value, to commit; and the bits shown, which stay the last valid ones while the
     // entry doesn't parse.

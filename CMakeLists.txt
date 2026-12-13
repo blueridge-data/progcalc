@@ -31,6 +31,7 @@ qt_add_library(progcalc_ui STATIC app/calculator.cpp app/calculator.h app/statef
 set(PROGCALC_QML
     app/Main.qml
     app/BitGrid.qml
+    app/CompareBar.qml
     app/CopyButton.qml
     app/KeyButton.qml
     app/Operations.qml

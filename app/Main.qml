@@ -109,6 +109,10 @@ ApplicationWindow {
         onActivated: calculator.ToggleReal()
     }
     Shortcut {
+        sequence: "Ctrl+P"
+        onActivated: calculator.TogglePin()
+    }
+    Shortcut {
         sequences: ["F1", "Ctrl+?", "Ctrl+/"]
         onActivated: shortcuts.open()
     }
@@ -359,6 +363,25 @@ ApplicationWindow {
                         Layout.fillWidth: calculator.message === ""
                     }
                     Text {
+                        objectName: "pinButton"
+                        text: calculator.pinned ? "unpin  ·  Ctrl+P" : "pin to compare  ·  Ctrl+P"
+                        font.pixelSize: 11 * window.textScale
+                        color: pinHover.hovered ? theme.foreground : theme.faint
+                        rightPadding: 10 * window.textScale
+
+                        HoverHandler {
+                            id: pinHover
+
+                            cursorShape: Qt.PointingHandCursor
+                        }
+                        TapHandler {
+                            onTapped: {
+                                calculator.TogglePin();
+                                entry.forceActiveFocus();
+                            }
+                        }
+                    }
+                    Text {
                         text: copied.running ? "Copied" : "Ctrl+C to copy"
                         font.pixelSize: 11 * window.textScale
                         color: copied.running ? theme.green : theme.faint
@@ -371,6 +394,16 @@ ApplicationWindow {
                     }
                 }
             }
+        }
+
+        // How the result differs from the pinned value, while one is pinned.
+        CompareBar {
+            objectName: "compare"
+            Layout.fillWidth: true
+            // Its height follows its width; it mustn't feed a width back to the layout.
+            Layout.preferredWidth: 1
+            visible: calculator.pinned
+            onFinished: entry.forceActiveFocus()
         }
 
         // The value in every base; click one to type in it.

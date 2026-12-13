@@ -218,6 +218,20 @@ class AppTests : public QObject
         QTest::qWait(300);
         calculator.SetInput("");
 
+        // Compared against a pinned value, with a layout to show a field that changed.
+        calculator.SetRadix(16);
+        calculator.SetBits(32);
+        calculator.SetLayoutName("x86 EFLAGS");
+        calculator.SetInput("0x3246");
+        calculator.TogglePin();
+        calculator.SetInput("0x1287");
+        save("compare");
+        bitPad->setProperty("hoveredBit", 6);
+        save("compare-hover");
+        bitPad->setProperty("hoveredBit", -1);
+        calculator.Unpin();
+        calculator.SetLayoutName("");
+
         calculator.SetRadix(10);
         calculator.ToggleReal();
         calculator.SetInput("(1/255)*45");
@@ -459,6 +473,115 @@ class AppTests : public QObject
         QTest::qWait(50);
         QVERIFY(inside());
         QVERIFY(window->height() >= opened);
+    }
+
+    void PinComparesTheResult()
+    {
+        Calculator calculator;
+        QVERIFY(!calculator.Pinned());
+        QVERIFY(calculator.Compare().isEmpty());
+        calculator.SetRadix(16);
+        calculator.SetInput("0xF0");
+        calculator.TogglePin();
+        QVERIFY(calculator.Pinned());
+        QCOMPARE(calculator.Compare().value("count").toInt(), 0);
+        QCOMPARE(calculator.PinBitString(), calculator.BitString());
+
+        // 0xF0 to 0x1E3: bits 8, 1 and 0 on, bit 4 off.
+        calculator.SetInput("0x1E3");
+        const QVariantMap compare = calculator.Compare();
+        QCOMPARE(compare.value("pin").toString(), QString("0x0000_00F0"));
+        QCOMPARE(compare.value("xor").toString(), QString("0x0000_0113"));
+        QCOMPARE(compare.value("count").toInt(), 4);
+        QCOMPARE(compare.value("differ").toString(), QString("8 4 1:0"));
+        QCOMPARE(compare.value("on").toString(), QString("8 1:0"));
+        QCOMPARE(compare.value("off").toString(), QString("4"));
+        // A run of bits says what it was, when it differs.
+        QCOMPARE(calculator.BitRange(7, 4).value("was").toString(), QString("0xF"));
+        QCOMPARE(calculator.BitRange(7, 5).value("was").toString(), QString());
+
+        // pin is a name in expressions, and listed with ans.
+        calculator.SetInput("pin ^ 0xFF");
+        QCOMPARE(calculator.Result(), QString("0xF"));
+        QCOMPARE(calculator.VariableList().at(1).toMap().value("name").toString(), QString("pin"));
+
+        // A field says what it was.
+        calculator.SetLayoutName("RGB565");
+        calculator.SetInput("0x1E3");
+        for (const QVariant &each : calculator.FieldList())
+        {
+            const QVariantMap field = each.toMap();
+            if (field.value("name") == "G")
+            {
+                QVERIFY(field.value("changed").toBool());
+                QCOMPARE(field.value("was").toString(), QString("0x7"));
+            }
+            if (field.value("name") == "R")
+            {
+                QVERIFY(!field.value("changed").toBool());
+            }
+        }
+
+        // The pin is read as ans is: in real mode as a double.
+        calculator.ToggleReal();
+        QCOMPARE(calculator.VariableList().at(1).toMap().value("value").toString(), QString("240.0"));
+        calculator.ToggleReal();
+
+        // Forgetting pin, or Ctrl+P again, unpins.
+        calculator.ForgetVariable("pin");
+        QVERIFY(!calculator.Pinned());
+        calculator.SetInput("pin");
+        QVERIFY(!calculator.Message().isEmpty());
+
+        // A history entry pins its value and says where it came from.
+        calculator.SetRadix(10);
+        calculator.SetInput("6 * 7");
+        calculator.Commit();
+        calculator.SetInput("50");
+        calculator.PinHistoryEntry(calculator.HistoryList().first().toMap().value("index").toInt());
+        QCOMPARE(calculator.Compare().value("label").toString(), QString("6 * 7"));
+        QCOMPARE(calculator.Compare().value("pin").toString(), QString("0x0000_002A"));
+        calculator.TogglePin();
+        QVERIFY(!calculator.Pinned());
+    }
+
+    // Pinning from the window: a history entry's pin, and Ctrl+P.
+    void PinningFromTheWindow()
+    {
+        QTemporaryDir themeDirectory;
+        Theme theme(nullptr, themeDirectory.path(), {}, {}, false);
+        Calculator calculator;
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("calculator", &calculator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.load(QUrl("qrc:/Progcalc/Main.qml"));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        calculator.SetInput("0xFF");
+        calculator.Commit();
+        calculator.SetInput("0x0F");
+        QTest::qWait(50);
+
+        // The pin shows while its row is hovered.
+        auto *pin = FindItem(window->contentItem(), "pin 0");
+        QVERIFY(pin);
+        const QPoint at = pin->mapToScene(QPointF(pin->width() / 2, pin->height() / 2)).toPoint();
+        QTest::mouseMove(window, at);
+        QTest::qWait(20);
+        QTest::mouseClick(window, Qt::LeftButton, {}, at);
+        QTRY_VERIFY(calculator.Pinned());
+        QCOMPARE(calculator.Compare().value("off").toString(), QString("7:4"));
+        auto *compare = window->findChild<QQuickItem *>("compare");
+        QVERIFY(compare);
+        QTRY_VERIFY(compare->isVisible());
+
+        QTest::keyClick(window, Qt::Key_P, Qt::ControlModifier);
+        QVERIFY(!calculator.Pinned());
+        QTRY_VERIFY(!compare->isVisible());
+        QTest::keyClick(window, Qt::Key_P, Qt::ControlModifier);
+        QVERIFY(calculator.Pinned());
+        QCOMPARE(calculator.Compare().value("count").toInt(), 0);
     }
 
     void LayoutsShowTheirFields()

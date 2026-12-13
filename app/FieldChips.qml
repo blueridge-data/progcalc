@@ -224,6 +224,9 @@ Item {
                 height: 24 * theme.textScale
                 radius: Math.min(4, theme.radius)
                 color: Qt.rgba(tint.r, tint.g, tint.b, chip.set ? 0.55 : chipHover.hovered ? 0.3 : 0.14)
+                // Different from the pinned value.
+                border.width: chip.modelData.changed ? 1 : 0
+                border.color: theme.yellow
 
                 Row {
                     id: chipRow
@@ -280,6 +283,7 @@ Item {
                                            : "bits " + chip.modelData.high + ":" + chip.modelData.low
                                              + (calculator.radix !== 10 ? "  ·  " + chip.modelData.dec : "")
                                              + "  ·  click to set")
+                              + (chip.modelData.changed ? "\nwas " + chip.modelData.was + " when pinned" : "")
                               + (chip.modelData.clipped ? "\nIts higher bits are above the word" : "")
                 ToolTip.delay: 500
             }

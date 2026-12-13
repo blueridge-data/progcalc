@@ -107,7 +107,7 @@ Rectangle {
                             }
                         }
                         ToolTip.visible: forgetHover.hovered
-                        ToolTip.text: "Forget " + row.modelData.name
+                        ToolTip.text: row.modelData.pin ? "Unpin" : "Forget " + row.modelData.name
                         ToolTip.delay: 300
                     }
                 }

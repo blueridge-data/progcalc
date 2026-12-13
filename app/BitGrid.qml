@@ -31,6 +31,8 @@ ColumnLayout {
     // Every cell, to find the one under the pointer while dragging across them.
     property var cells: []
 
+    // The pinned bits, while something is pinned; bits that differ from them are coloured.
+    readonly property string pinBits: calculator.pinBitString
     readonly property var fields: calculator.fields
     readonly property var bitFields: calculator.bitFields
     readonly property bool hasFields: fields.length > 0
@@ -112,6 +114,7 @@ ColumnLayout {
             datum("weight", range.weightHex),
             datum("=", range.weightDec),
             datum("byte " + (range.byte ?? ""), range.byteValue),
+            datum("was", range.was),
             datum("field", fieldText(field === undefined ? fieldOf(bit) : field))
         ]);
     }
@@ -251,6 +254,9 @@ ColumnLayout {
                                         readonly property bool selected: pad.hasSelection && bit <= pad.selectionHigh
                                                                          && bit >= pad.selectionLow
                                         readonly property var field: pad.fieldOf(bit)
+                                        // Different from the pinned value: turned on, or off.
+                                        readonly property bool changed: pad.pinBits !== ""
+                                            && pad.pinBits.charAt(pad.wordBits - 1 - bit) !== (set ? "1" : "0")
                                         readonly property bool highlighted: bit <= pad.highlightHigh
                                                                             && bit >= pad.highlightLow
 
@@ -258,6 +264,8 @@ ColumnLayout {
                                         height: pad.cellHeight
                                         radius: Math.min(3, theme.radius)
                                         color: selected ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.42)
+                                             : changed ? (set ? Qt.rgba(theme.green.r, theme.green.g, theme.green.b, 0.35)
+                                                              : Qt.rgba(theme.red.r, theme.red.g, theme.red.b, 0.3))
                                              : field !== null ? pad.fieldColor(field, highlighted ? 0.45 : 0.16)
                                              : set ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.2)
                                              : "transparent"
@@ -277,8 +285,9 @@ ColumnLayout {
                                             text: cell.set ? "1" : "0"
                                             font.family: "monospace"
                                             font.pixelSize: 14 * theme.textScale
-                                            font.bold: cell.set
+                                            font.bold: cell.set || cell.changed
                                             color: cell.selected ? theme.foreground
+                                                 : cell.changed ? (cell.set ? theme.green : theme.red)
                                                  : cell.set ? (cell.field !== null ? theme.foreground : theme.accent)
                                                  : cell.bit > pad.highestSetBit && !pad.hasFields ? theme.faint
                                                  : theme.muted
@@ -389,7 +398,8 @@ ColumnLayout {
                 pad.datum("dec", pad.details.dec),
                 // Only when it differs from the unsigned reading.
                 pad.datum("signed", pad.details.signed !== pad.details.dec ? pad.details.signed : ""),
-                pad.datum("oct", pad.details.oct)
+                pad.datum("oct", pad.details.oct),
+                pad.datum("was", pad.details.was)
             ])
         }
         Row {

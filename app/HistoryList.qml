@@ -98,6 +98,30 @@ Rectangle {
                         ToolTip.text: "Type this value"
                         ToolTip.delay: 600
                     }
+                    // Pins this entry's value to compare the result against.
+                    Text {
+                        objectName: "pin " + row.modelData.index
+                        text: "pin"
+                        font.pixelSize: 11 * theme.textScale
+                        color: pinHover.hovered ? theme.accent : theme.faint
+                        opacity: rowHover.hovered ? 1 : 0
+
+                        HoverHandler {
+                            id: pinHover
+
+                            cursorShape: Qt.PointingHandCursor
+                        }
+                        TapHandler {
+                            onTapped: {
+                                // Pinning makes the rows anew, this one too: after this handler.
+                                const index = row.modelData.index;
+                                Qt.callLater(() => calculator.PinHistoryEntry(index));
+                            }
+                        }
+                        ToolTip.visible: pinHover.hovered
+                        ToolTip.text: "Compare the result against this"
+                        ToolTip.delay: 300
+                    }
                     // Shown under the pointer, as a variable's is.
                     Text {
                         Layout.preferredWidth: 16 * theme.textScale

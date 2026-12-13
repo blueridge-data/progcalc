@@ -19,6 +19,26 @@ namespace
 
 constexpr int RADIXES[] = {16, 10, 8, 2};
 
+// The set bits of value, highest first, runs as hi:lo: 0b11010001 gives "7:6 4 0".
+QString BitRanges(uint64_t value)
+{
+    QStringList ranges;
+    for (int bit = 63; bit >= 0; --bit)
+    {
+        if (((value >> bit) & 1) == 0)
+        {
+            continue;
+        }
+        const int high = bit;
+        while (bit > 0 && ((value >> (bit - 1)) & 1) != 0)
+        {
+            --bit;
+        }
+        ranges.append(high == bit ? QString::number(bit) : QString("%1:%2").arg(high).arg(bit));
+    }
+    return ranges.join(' ');
+}
+
 // The layout real mode shows its double with.
 constexpr const char *REAL_LAYOUT = "IEEE double";
 
@@ -373,6 +393,15 @@ QVariantList Calculator::VariableList() const
                                 {"real", std::holds_alternative<double>(value)},
                                 {"ans", false}});
     }
+    // After ans, which it is like: a value the calculator keeps, by a name it gives.
+    if (pin_)
+    {
+        list.insert(1, QVariantMap{{"name", "pin"},
+                                   {"value", ShownForm(*pin_)},
+                                   {"real", std::holds_alternative<double>(*pin_)},
+                                   {"ans", false},
+                                   {"pin", true}});
+    }
     return list;
 }
 
@@ -393,6 +422,12 @@ void Calculator::RecallHistory(int index)
 
 void Calculator::ForgetVariable(const QString &name)
 {
+    // pin is listed with the variables; forgetting it unpins.
+    if (name == "pin" && pin_)
+    {
+        Unpin();
+        return;
+    }
     const auto found = variables_.find(name.toStdString());
     if (found == variables_.end())
     {
@@ -525,6 +560,11 @@ QVariantList Calculator::FieldList() const
             {"color", static_cast<int>(i % 4)},
             {"value", FromStd(progcalc::CopyForm(value, radix_, width, false))},
             {"dec", FromStd(progcalc::DecPanel(value, width, false))},
+            // While something is pinned: the field's pinned value, and whether it differs.
+            {"was", pin_ ? FromStd(progcalc::CopyForm(progcalc::MaskToWidth(PinBits() >> field.low, width), radix_,
+                                                      width, false))
+                         : QString()},
+            {"changed", pin_ && progcalc::MaskToWidth((PinBits() ^ shown_) >> field.low, width) != 0},
         });
     }
     return list;
@@ -678,6 +718,93 @@ QString Calculator::SetField(int high, int low, const QString &text)
     return {};
 }
 
+uint64_t Calculator::PinBits() const
+{
+    return pin_ ? DisplayBits(*pin_) : 0;
+}
+
+bool Calculator::Pinned() const
+{
+    return pin_.has_value();
+}
+
+QString Calculator::PinBitString() const
+{
+    if (!pin_)
+    {
+        return {};
+    }
+    const uint64_t pin = PinBits();
+    QString bits;
+    for (int bit = bits_ - 1; bit >= 0; --bit)
+    {
+        bits += ((pin >> bit) & 1) != 0 ? '1' : '0';
+    }
+    return bits;
+}
+
+QVariantMap Calculator::Compare() const
+{
+    if (!pin_)
+    {
+        return {};
+    }
+    const uint64_t pin = PinBits();
+    const uint64_t difference = pin ^ shown_;
+    int count = 0;
+    for (uint64_t rest = difference; rest != 0; rest &= rest - 1)
+    {
+        ++count;
+    }
+    return {
+        {"pin", FromStd(progcalc::HexPanel(pin, bits_))},
+        {"value", ShownForm(*pin_)},
+        {"label", pinLabel_},
+        {"xor", FromStd(progcalc::HexPanel(difference, bits_))},
+        {"count", count},
+        {"differ", BitRanges(difference)},
+        {"on", BitRanges(shown_ & ~pin)},
+        {"off", BitRanges(pin & ~shown_)},
+    };
+}
+
+void Calculator::SetPin(std::optional<progcalc::Value> pin, const QString &label)
+{
+    pin_ = std::move(pin);
+    pinLabel_ = label;
+    emit ListsChanged();
+    // The entry may name pin, and now reads differently.
+    Update();
+}
+
+void Calculator::TogglePin()
+{
+    if (pin_)
+    {
+        Unpin();
+        return;
+    }
+    SetPin(DisplayValue(shown_), QString());
+}
+
+void Calculator::PinHistoryEntry(int index)
+{
+    if (index < 0 || index >= history_.size())
+    {
+        return;
+    }
+    const HistoryEntry &entry = history_[index];
+    SetPin(entry.value, ExpressionInCurrentBase(entry));
+}
+
+void Calculator::Unpin()
+{
+    if (pin_)
+    {
+        SetPin(std::nullopt, QString());
+    }
+}
+
 void Calculator::CycleRadix(int step)
 {
     int index = 0;
@@ -782,6 +909,10 @@ progcalc::Context Calculator::MakeContext() const
     context.real = real_;
     context.variables = variables_;
     context.ans = ans_;
+    if (pin_)
+    {
+        context.pin = PinBits();
+    }
     return context;
 }
 
@@ -881,6 +1012,13 @@ QVariantMap Calculator::BitRange(int high, int low) const
         {"byte", low / 8},
         {"byteValue",
          QString("0x%1").arg((shown_ >> (low / 8 * 8)) & 0xFF, 2, 16, QChar('0')).toUpper().replace("0X", "0x")},
+        // While something is pinned, the run's pinned value, when it differs.
+        {"was", pin_ && progcalc::MaskToWidth(PinBits() >> low, width) != field
+                    // A bit is 0 or 1; a wider run is in hex, as the run's own value is.
+                    ? width == 1 ? QString::number((PinBits() >> low) & 1)
+                                 : FromStd(progcalc::CopyForm(progcalc::MaskToWidth(PinBits() >> low, width), 16, width,
+                                                              false))
+                    : QString()},
     };
 }
 
