@@ -122,7 +122,8 @@ class EngineTests : public QObject
             {
                 for (const Token &token : Tokenize(entry, std::stoi(from)))
                 {
-                    tooWide = tooWide || token.exceeds64Bits;
+                    // Floats are copied as typed, however wide the number they name.
+                    tooWide = tooWide || (token.kind == TokenKind::Integer && token.exceeds64Bits);
                 }
             }
             catch (const Error &)

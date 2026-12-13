@@ -30,6 +30,10 @@ struct Token
     double doubleValue = 0.0;
     float singleValue = 0.0f;
     bool single = false;
+    // Float written with an exponent and no point or "f" ("1e3"): integer mode reads it as the
+    // whole number it names, in integer and exceeds64Bits, if it is one.
+    bool integerForm = false;
+    bool whole = false;
 };
 
 std::vector<Token> Tokenize(std::string_view text, int radix);

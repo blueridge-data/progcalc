@@ -93,8 +93,9 @@ class Parser
         Node operand = ParseUnary();
 
         // A float literal is negated before it becomes bits: the bits of -1.5 are not the two's
-        // complement of the bits of 1.5.
-        if (operand.kind == NodeKind::Float && (op == "-" || op == "+"))
+        // complement of the bits of 1.5. One like "1e3", which integer mode reads as a whole
+        // number, is negated as integers are, when it is evaluated.
+        if (operand.kind == NodeKind::Float && !operand.integerForm && (op == "-" || op == "+"))
         {
             if (op == "-")
             {
@@ -148,6 +149,10 @@ class Parser
             node.doubleValue = token.doubleValue;
             node.singleValue = token.singleValue;
             node.single = token.single;
+            node.integerForm = token.integerForm;
+            node.whole = token.whole;
+            node.integer = token.integer;
+            node.exceeds64Bits = token.exceeds64Bits;
             return node;
         }
         case TokenKind::Name:

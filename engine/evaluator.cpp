@@ -103,6 +103,19 @@ class Evaluator
             }
             return Mask(node.integer);
         case NodeKind::Float:
+            if (node.integerForm)
+            {
+                // "1e3" is 1000 here, as if its digits had been typed; only a whole number will do.
+                if (!node.whole)
+                {
+                    throw Error("'" + node.name + "' is not a whole number");
+                }
+                if (node.exceeds64Bits || node.integer != Mask(node.integer))
+                {
+                    flags_.truncated = true;
+                }
+                return Mask(node.integer);
+            }
             return FloatBits(node);
         case NodeKind::Variable:
             return Lookup(node.name);

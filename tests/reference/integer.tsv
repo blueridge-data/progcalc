@@ -358,14 +358,14 @@
 10	32	s	1.e3	447A0000	-
 10	64	u	1.e3	408F400000000000	-
 10	64	s	1.e3	408F400000000000	-
-10	8	u	1e3	error
-10	8	s	1e3	error
-10	16	u	1e3	error
-10	16	s	1e3	error
-10	32	u	1e3	447A0000	-
-10	32	s	1e3	447A0000	-
-10	64	u	1e3	408F400000000000	-
-10	64	s	1e3	408F400000000000	-
+10	8	u	1e3	E8	truncated
+10	8	s	1e3	E8	truncated
+10	16	u	1e3	3E8	-
+10	16	s	1e3	3E8	-
+10	32	u	1e3	3E8	-
+10	32	s	1e3	3E8	-
+10	64	u	1e3	3E8	-
+10	64	s	1e3	3E8	-
 10	8	u	2.5e-3	error
 10	8	s	2.5e-3	error
 10	16	u	2.5e-3	error
@@ -382,14 +382,14 @@
 10	32	s	3.4e38f	7F7FC99E	-
 10	64	u	3.4e38f	7F7FC99E	-
 10	64	s	3.4e38f	7F7FC99E	-
-10	8	u	1e300	error
-10	8	s	1e300	error
-10	16	u	1e300	error
-10	16	s	1e300	error
-10	32	u	1e300	7F800000	-
-10	32	s	1e300	7F800000	-
-10	64	u	1e300	7E37E43C8800759C	-
-10	64	s	1e300	7E37E43C8800759C	-
+10	8	u	1e300	0	truncated
+10	8	s	1e300	0	truncated
+10	16	u	1e300	0	truncated
+10	16	s	1e300	0	truncated
+10	32	u	1e300	0	truncated
+10	32	s	1e300	0	truncated
+10	64	u	1e300	0	truncated
+10	64	s	1e300	0	truncated
 10	8	u	-0.0	error
 10	8	s	-0.0	error
 10	16	u	-0.0	error
@@ -2302,22 +2302,22 @@
 10	32	s	Inf	error
 10	64	u	Inf	error
 10	64	s	Inf	error
-10	8	u	1e300 * 1e300	error
-10	8	s	1e300 * 1e300	error
-10	16	u	1e300 * 1e300	error
-10	16	s	1e300 * 1e300	error
-10	32	u	1e300 * 1e300	0	overflow
-10	32	s	1e300 * 1e300	0	overflow
-10	64	u	1e300 * 1e300	F2FD7E15F607F710	overflow
-10	64	s	1e300 * 1e300	F2FD7E15F607F710	overflow
-10	8	u	1e308 * 10	error
-10	8	s	1e308 * 10	error
-10	16	u	1e308 * 10	error
-10	16	s	1e308 * 10	error
-10	32	u	1e308 * 10	FB000000	overflow
-10	32	s	1e308 * 10	FB000000	overflow
-10	64	u	1e308 * 10	FED201833B35D640	overflow
-10	64	s	1e308 * 10	FED201833B35D640	overflow
+10	8	u	1e300 * 1e300	0	truncated
+10	8	s	1e300 * 1e300	0	truncated
+10	16	u	1e300 * 1e300	0	truncated
+10	16	s	1e300 * 1e300	0	truncated
+10	32	u	1e300 * 1e300	0	truncated
+10	32	s	1e300 * 1e300	0	truncated
+10	64	u	1e300 * 1e300	0	truncated
+10	64	s	1e300 * 1e300	0	truncated
+10	8	u	1e308 * 10	0	truncated
+10	8	s	1e308 * 10	0	truncated
+10	16	u	1e308 * 10	0	truncated
+10	16	s	1e308 * 10	0	truncated
+10	32	u	1e308 * 10	0	truncated
+10	32	s	1e308 * 10	0	truncated
+10	64	u	1e308 * 10	0	truncated
+10	64	s	1e308 * 10	0	truncated
 10	8	u	1 < 2	1	-
 10	8	s	1 < 2	1	-
 10	16	u	1 < 2	1	-
@@ -2438,22 +2438,22 @@
 10	32	s	-0.0 * 1	80000000	-
 10	64	u	-0.0 * 1	8000000000000000	-
 10	64	s	-0.0 * 1	8000000000000000	-
-10	8	u	1e16	error
-10	8	s	1e16	error
-10	16	u	1e16	error
-10	16	s	1e16	error
-10	32	u	1e16	5A0E1BCA	-
-10	32	s	1e16	5A0E1BCA	-
-10	64	u	1e16	4341C37937E08000	-
-10	64	s	1e16	4341C37937E08000	-
+10	8	u	1e16	0	truncated
+10	8	s	1e16	0	truncated
+10	16	u	1e16	0	truncated
+10	16	s	1e16	0	truncated
+10	32	u	1e16	6FC10000	truncated
+10	32	s	1e16	6FC10000	truncated
+10	64	u	1e16	2386F26FC10000	-
+10	64	s	1e16	2386F26FC10000	-
 10	8	u	1e15 + 0.3	error
 10	8	s	1e15 + 0.3	error
 10	16	u	1e15 + 0.3	error
 10	16	s	1e15 + 0.3	error
-10	32	u	1e15 + 0.3	96FCF943	-
-10	32	s	1e15 + 0.3	96FCF943	overflow
-10	64	u	1e15 + 0.3	82DF9F2859673333	-
-10	64	s	1e15 + 0.3	82DF9F2859673333	overflow
+10	32	u	1e15 + 0.3	E360199A	truncated
+10	32	s	1e15 + 0.3	E360199A	truncated
+10	64	u	1e15 + 0.3	3FD6C0B1D7F9B333	-
+10	64	s	1e15 + 0.3	3FD6C0B1D7F9B333	-
 10	8	u	100.0	error
 10	8	s	100.0	error
 10	16	u	100.0	error
@@ -2506,10 +2506,10 @@
 10	8	s	5e-324	error
 10	16	u	5e-324	error
 10	16	s	5e-324	error
-10	32	u	5e-324	0	-
-10	32	s	5e-324	0	-
-10	64	u	5e-324	1	-
-10	64	s	5e-324	1	-
+10	32	u	5e-324	error
+10	32	s	5e-324	error
+10	64	u	5e-324	error
+10	64	s	5e-324	error
 10	8	u	2.2250738585072014e-308	error
 10	8	s	2.2250738585072014e-308	error
 10	16	u	2.2250738585072014e-308	error
@@ -2662,22 +2662,22 @@
 10	32	s	1 >> 1	0	-
 10	64	u	1 >> 1	0	-
 10	64	s	1 >> 1	0	-
-10	8	u	1E3	error
-10	8	s	1E3	error
-10	16	u	1E3	error
-10	16	s	1E3	error
-10	32	u	1E3	447A0000	-
-10	32	s	1E3	447A0000	-
-10	64	u	1E3	408F400000000000	-
-10	64	s	1E3	408F400000000000	-
+10	8	u	1E3	E8	truncated
+10	8	s	1E3	E8	truncated
+10	16	u	1E3	3E8	-
+10	16	s	1E3	3E8	-
+10	32	u	1E3	3E8	-
+10	32	s	1E3	3E8	-
+10	64	u	1E3	3E8	-
+10	64	s	1E3	3E8	-
 10	8	u	2e-5	error
 10	8	s	2e-5	error
 10	16	u	2e-5	error
 10	16	s	2e-5	error
-10	32	u	2e-5	37A7C5AC	-
-10	32	s	2e-5	37A7C5AC	-
-10	64	u	2e-5	3EF4F8B588E368F1	-
-10	64	s	2e-5	3EF4F8B588E368F1	-
+10	32	u	2e-5	error
+10	32	s	2e-5	error
+10	64	u	2e-5	error
+10	64	s	2e-5	error
 10	8	u	1e3f	error
 10	8	s	1e3f	error
 10	16	u	1e3f	error
@@ -2702,14 +2702,14 @@
 8	32	s	1e3	error
 8	64	u	1e3	error
 8	64	s	1e3	error
-10	8	u	1e400	error
-10	8	s	1e400	error
-10	16	u	1e400	error
-10	16	s	1e400	error
-10	32	u	1e400	7F800000	-
-10	32	s	1e400	7F800000	-
-10	64	u	1e400	7FF0000000000000	-
-10	64	s	1e400	7FF0000000000000	-
+10	8	u	1e400	0	truncated
+10	8	s	1e400	0	truncated
+10	16	u	1e400	0	truncated
+10	16	s	1e400	0	truncated
+10	32	u	1e400	0	truncated
+10	32	s	1e400	0	truncated
+10	64	u	1e400	0	truncated
+10	64	s	1e400	0	truncated
 10	8	u	1.0e400	error
 10	8	s	1.0e400	error
 10	16	u	1.0e400	error
@@ -2782,3 +2782,75 @@
 10	32	s	-(-5)	5	-
 10	64	u	-(-5)	5	-
 10	64	s	-(-5)	5	-
+10	8	u	1e3 + 1	E9	truncated
+10	8	s	1e3 + 1	E9	truncated
+10	16	u	1e3 + 1	3E9	-
+10	16	s	1e3 + 1	3E9	-
+10	32	u	1e3 + 1	3E9	-
+10	32	s	1e3 + 1	3E9	-
+10	64	u	1e3 + 1	3E9	-
+10	64	s	1e3 + 1	3E9	-
+10	8	u	-1e3	18	truncated
+10	8	s	-1e3	18	truncated
+10	16	u	-1e3	FC18	-
+10	16	s	-1e3	FC18	-
+10	32	u	-1e3	FFFFFC18	-
+10	32	s	-1e3	FFFFFC18	-
+10	64	u	-1e3	FFFFFFFFFFFFFC18	-
+10	64	s	-1e3	FFFFFFFFFFFFFC18	-
+10	8	u	1000e-3	1	-
+10	8	s	1000e-3	1	-
+10	16	u	1000e-3	1	-
+10	16	s	1000e-3	1	-
+10	32	u	1000e-3	1	-
+10	32	s	1000e-3	1	-
+10	64	u	1000e-3	1	-
+10	64	s	1000e-3	1	-
+10	8	u	1500e-3	error
+10	8	s	1500e-3	error
+10	16	u	1500e-3	error
+10	16	s	1500e-3	error
+10	32	u	1500e-3	error
+10	32	s	1500e-3	error
+10	64	u	1500e-3	error
+10	64	s	1500e-3	error
+10	8	u	0e-5	0	-
+10	8	s	0e-5	0	-
+10	16	u	0e-5	0	-
+10	16	s	0e-5	0	-
+10	32	u	0e-5	0	-
+10	32	s	0e-5	0	-
+10	64	u	0e-5	0	-
+10	64	s	0e-5	0	-
+10	8	u	1e19	0	truncated
+10	8	s	1e19	0	truncated
+10	16	u	1e19	0	truncated
+10	16	s	1e19	0	truncated
+10	32	u	1e19	89E80000	truncated
+10	32	s	1e19	89E80000	truncated
+10	64	u	1e19	8AC7230489E80000	-
+10	64	s	1e19	8AC7230489E80000	-
+10	8	u	1e20	0	truncated
+10	8	s	1e20	0	truncated
+10	16	u	1e20	0	truncated
+10	16	s	1e20	0	truncated
+10	32	u	1e20	63100000	truncated
+10	32	s	1e20	63100000	truncated
+10	64	u	1e20	6BC75E2D63100000	truncated
+10	64	s	1e20	6BC75E2D63100000	truncated
+10	8	u	1e64	0	truncated
+10	8	s	1e64	0	truncated
+10	16	u	1e64	0	truncated
+10	16	s	1e64	0	truncated
+10	32	u	1e64	0	truncated
+10	32	s	1e64	0	truncated
+10	64	u	1e64	0	truncated
+10	64	s	1e64	0	truncated
+10	8	u	25e-1	error
+10	8	s	25e-1	error
+10	16	u	25e-1	error
+10	16	s	25e-1	error
+10	32	u	25e-1	error
+10	32	s	25e-1	error
+10	64	u	25e-1	error
+10	64	s	25e-1	error

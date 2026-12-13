@@ -34,6 +34,9 @@ struct Node
     double doubleValue = 0.0;
     float singleValue = 0.0f;
     bool single = false;
+    // As Token has them: a float like "1e3" that integer mode reads as a whole number.
+    bool integerForm = false;
+    bool whole = false;
 };
 
 struct ParsedInput

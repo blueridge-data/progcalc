@@ -23,16 +23,41 @@
 
 ;; Where progcalc deliberately differs from progcalc.el (2026-12-13), the elisp is given an
 ;; equivalent it accepts, so it still supplies the expected value. In DEC, digits with an exponent
-;; and no point ("1e3") are a float in progcalc, as in C; progcalc.el wants the point, so it is
-;; given "1.0e3". The output names the expression as written.
+;; and no point ("1e3") are a float in progcalc, as in C, where progcalc.el wants the point: in
+;; real mode it is given "1.0e3". In integer mode progcalc reads it as the whole number it names,
+;; so the elisp is given its digits ("1000"); one that isn't whole ("2e-5") is left as it is, an
+;; error in both. With an "f" it is a float in both modes. The output names the expression as
+;; written.
 (defconst reference-exponent-only
-  "\\(\\`\\|[^[:alnum:]_.]\\)\\([0-9]+\\)\\([eE][-+]?[0-9]+\\)")
+  "\\(\\`\\|[^[:alnum:]_.]\\)\\([0-9]+\\)\\([eE][-+]?[0-9]+\\)\\([fF]?\\)")
 
-(defun reference-for-elisp (expression radix)
-  "Return EXPRESSION as progcalc.el should read it, in RADIX."
+(defun reference-whole-number (digits exponent)
+  "Return DIGITS times ten to EXPONENT (\"e3\", \"E-5\") as digits, or nil if it isn't whole."
+  (let ((power (string-to-number (substring exponent 1))))
+    (cond
+     ((not (string-match-p "[1-9]" digits)) "0")
+     ((>= power 0) (concat digits (make-string power ?0)))
+     ;; A negative power is whole only if it takes away nothing but trailing zeros.
+     (t (let ((zeros (- (length digits) (string-match-p "0*\\'" digits))))
+          (and (>= zeros (- power))
+               (substring digits 0 (+ (length digits) power))))))))
+
+(defun reference-for-elisp (expression radix &optional integer)
+  "Return EXPRESSION as progcalc.el should read it, in RADIX, in integer mode if INTEGER."
   (if (/= radix 10)
       expression
-    (replace-regexp-in-string reference-exponent-only "\\1\\2.0\\3" expression t)))
+    (replace-regexp-in-string
+     reference-exponent-only
+     (lambda (match)
+       (let ((before (match-string 1 match))
+             (digits (match-string 2 match))
+             (exponent (match-string 3 match))
+             (single (match-string 4 match)))
+         (concat before
+                 (or (and integer (string-empty-p single) (reference-whole-number digits exponent))
+                     (and integer (string-empty-p single) (concat digits exponent))
+                     (concat digits ".0" exponent single)))))
+     expression t t)))
 
 (defun reference-from-elisp (text expression radix)
   "Return TEXT, written by progcalc.el from EXPRESSION, with literals as EXPRESSION had them."
@@ -84,7 +109,7 @@
        (dolist (bits '(8 16 32 64))
          (dolist (signed '(nil t))
            (princ (format "%d\t%d\t%s\t%s\t%s\n" radix bits (if signed "s" "u") expression
-                          (reference-result (reference-for-elisp expression radix) radix bits signed))))))
+                          (reference-result (reference-for-elisp expression radix t) radix bits signed))))))
       ("real"
        (dolist (bits '(32 64))
          (dolist (signed '(nil t))

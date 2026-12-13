@@ -167,6 +167,62 @@ template <typename T> T ReadDecimal(std::string_view number)
     return value;
 }
 
+Token IntegerToken(std::string_view text, int radix);
+
+// Reads digits and an exponent with no point ("1e3", "1000e-3") as the whole number they name,
+// for integer mode: the same low bits and "too wide" flag as typing its digits would give. One
+// that isn't whole ("2e-5") is marked so, to be an error there.
+void ReadWholeNumber(std::string_view number, Token &token)
+{
+    token.integerForm = true;
+    const size_t e = number.find_first_of("eE");
+    std::string digits(number.substr(0, e));
+    std::string_view exponentText = number.substr(e + 1);
+    const bool negative = exponentText.front() == '-';
+    if (exponentText.front() == '-' || exponentText.front() == '+')
+    {
+        exponentText.remove_prefix(1);
+    }
+    // An exponent too long for a long is past any word anyway.
+    long exponent = 0;
+    if (std::from_chars(exponentText.data(), exponentText.data() + exponentText.size(), exponent).ec != std::errc())
+    {
+        exponent = 1'000'000;
+    }
+
+    const size_t significant = digits.find_first_not_of('0');
+    if (significant == std::string::npos)
+    {
+        token.whole = true;
+        return;
+    }
+    if (negative)
+    {
+        // Whole only if the exponent takes away nothing but zeros.
+        const size_t zeros = digits.size() - 1 - digits.find_last_not_of('0');
+        if (static_cast<unsigned long>(exponent) > zeros)
+        {
+            return;
+        }
+        digits.erase(digits.size() - static_cast<size_t>(exponent));
+    }
+    else if (exponent >= 64)
+    {
+        // A multiple of 10^64, so of 2^64: no low bits are left, and it is far too wide.
+        token.whole = true;
+        token.exceeds64Bits = true;
+        return;
+    }
+    else
+    {
+        digits.append(static_cast<size_t>(exponent), '0');
+    }
+    const Token integer = IntegerToken(digits, 10);
+    token.whole = true;
+    token.integer = integer.integer;
+    token.exceeds64Bits = integer.exceeds64Bits;
+}
+
 Token FloatToken(std::string_view text)
 {
     Token token{TokenKind::Float, std::string(text)};
@@ -180,6 +236,10 @@ Token FloatToken(std::string_view text)
     if (token.single)
     {
         token.singleValue = ReadDecimal<float>(number);
+    }
+    else if (number.find('.') == std::string_view::npos)
+    {
+        ReadWholeNumber(number, token);
     }
     return token;
 }
