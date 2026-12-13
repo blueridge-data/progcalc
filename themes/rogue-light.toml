@@ -1,0 +1,52 @@
+# Rogue Light: the light palette of the console web app, for progcalc. Choose it in the window with
+# Alt+T.
+#
+# To make your own, copy this file to ~/.local/share/progcalc/themes/ under a new file name, and
+# change its name and colors: progcalc picks it up as soon as it is saved. A file of the same name
+# as a built-in theme takes its place. Any color left out is mixed from background and foreground,
+# or taken from the palette.
+
+name = "Rogue Light"
+mode = "light"
+
+# Surfaces and text.
+# The equals key, ans, buttons and focus borders (the console's sky accent).
+accent = "#0284c7"
+background = "#f4f6fb"
+foreground = "#1b2433"
+# Secondary text: base labels, bit details (the console's muted text).
+light_foreground = "#5d6b82"
+# Faint text: the bit grid's edge numbers, the quietest hints (its debug-level text).
+dark_foreground = "#94a3b8"
+# Borders (the console's border).
+muted = "#d6deea"
+# Behind selected text and selected bits: the accent at 30% over the background, as the console
+# mixes its highlights.
+selection = "#abd4eb"
+
+# The palette. Red marks errors and bits clear where the pinned value has them set; green, bits
+# set where it has them clear, a match with the pin, and "copied"; yellow, warnings. Blue,
+# yellow, green and magenta tint a layout's fields in turn.
+red = "#dc2626"
+green = "#059669"
+yellow = "#b45309"
+blue = "#2563eb"
+magenta = "#7c3aed"
+cyan = "#0284c7"
+orange = "#b45309"
+
+# Roles: what parts of the window are drawn in. One left out takes the palette color in brackets.
+# The chosen word size, signedness and mode in the top bar [orange, else the accent]. The console's
+# pressed buttons, with white text on them.
+top_bar = "#b45309"
+# Set bits [cyan]. The accent.
+set_bits = "#0284c7"
+# The operator keys: AND, OR, XOR, NOT and the shifts [magenta]. The console's violet.
+operators = "#7c3aed"
+# Variable names, other than ans [yellow]. The console's notice blue.
+variables = "#2563eb"
+# A negative result: signed with the sign bit set, or a float below zero [red]. The console's pink,
+# so it isn't mistaken for an error.
+negative = "#db2777"
+# The marker and label of the base the entry is typed in [green]. The console's ok.
+active_base = "#059669"
