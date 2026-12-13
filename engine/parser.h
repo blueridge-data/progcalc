@@ -28,6 +28,8 @@ struct Node
 
     uint64_t integer = 0;
     bool exceeds64Bits = false;
+    // The literal's exact value rounded to a double, for real mode, however wide it is.
+    double realValue = 0.0;
 
     double doubleValue = 0.0;
     float singleValue = 0.0f;

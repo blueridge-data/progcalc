@@ -51,6 +51,7 @@ target_link_libraries(engine_tests PRIVATE progcalc_engine Qt6::Test)
 target_compile_definitions(engine_tests PRIVATE
     REFERENCE_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/reference/integer.tsv"
     CONVERSION_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/reference/conversion.tsv"
+    REAL_REFERENCE_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/reference/real.tsv"
 )
 add_test(NAME engine_tests COMMAND engine_tests)
 

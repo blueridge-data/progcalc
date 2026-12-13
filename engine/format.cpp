@@ -1,9 +1,14 @@
 #include "format.h"
 
 #include "error.h"
+#include "ieee754.h"
 #include "tokenizer.h"
 #include "word.h"
 
+#include <cfloat>
+#include <charconv>
+#include <cmath>
+#include <cstring>
 #include <vector>
 
 namespace progcalc
@@ -185,6 +190,108 @@ std::optional<std::string> ConvertEntry(std::string_view entry, int from, int to
         previousText = text;
     }
     return out;
+}
+
+} // namespace progcalc
+
+namespace progcalc
+{
+
+std::string FormatDouble(double value)
+{
+    if (std::isnan(value))
+    {
+        return "NaN";
+    }
+    if (std::isinf(value))
+    {
+        return value > 0 ? "+Inf" : "-Inf";
+    }
+
+    // Emacs starts at 15 digits, the most a double always keeps; below the smallest normal
+    // double (zero and subnormals) it starts at one. to_chars ignores the locale, unlike printf.
+    char buffer[64];
+    std::string text;
+    for (int precision = std::fabs(value) < DBL_MIN ? 1 : DBL_DIG; precision <= 17; ++precision)
+    {
+        const auto result = std::to_chars(buffer, buffer + sizeof buffer, value, std::chars_format::general, precision);
+        text.assign(buffer, result.ptr);
+        double readBack = 0.0;
+        std::from_chars(text.data(), text.data() + text.size(), readBack);
+        if (readBack == value)
+        {
+            break;
+        }
+    }
+
+    if (text.find_first_of(".e") == std::string::npos)
+    {
+        text += ".0";
+    }
+    return text;
+}
+
+std::string RealEntryForm(double value)
+{
+    if (std::isnan(value))
+    {
+        return "nan";
+    }
+    if (std::isinf(value))
+    {
+        return value > 0 ? "inf" : "-inf";
+    }
+    // "1e+20" has no point, so it would read back as an integer.
+    std::string text = FormatDouble(value);
+    if (text.find('.') == std::string::npos)
+    {
+        text.replace(text.find('e'), 1, ".0e");
+    }
+    return text;
+}
+
+uint64_t DoubleDisplayBits(double value)
+{
+    const uint64_t bits = DoubleBits(value);
+    if (std::isnan(value))
+    {
+        return (bits & 0x8000000000000000) | 0x7FF8000000000000;
+    }
+    return bits;
+}
+
+double DoubleOf(uint64_t bits)
+{
+    double value;
+    std::memcpy(&value, &bits, sizeof value);
+    return value;
+}
+
+std::string DoubleFields(uint64_t bits)
+{
+    constexpr int MANTISSA_BITS = 52;
+    constexpr int EXPONENT_MAX = 0x7FF;
+    constexpr int BIAS = 1023;
+
+    const int sign = static_cast<int>(bits >> 63);
+    const int exponent = static_cast<int>((bits >> MANTISSA_BITS) & EXPONENT_MAX);
+    const uint64_t mantissa = bits & ((uint64_t{1} << MANTISSA_BITS) - 1);
+
+    std::string exponentText;
+    if (exponent == EXPONENT_MAX)
+    {
+        exponentText = mantissa == 0 ? "inf" : "nan";
+    }
+    else if (exponent == 0)
+    {
+        exponentText = mantissa == 0 ? "zero" : "subnormal";
+    }
+    else
+    {
+        const int unbiased = exponent - BIAS;
+        exponentText = (unbiased >= 0 ? "+" : "") + std::to_string(unbiased);
+    }
+    return "sign " + std::to_string(sign) + "  exp " + exponentText + "  mant 0x" + Digits(mantissa, 16);
 }
 
 } // namespace progcalc

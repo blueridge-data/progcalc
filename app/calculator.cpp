@@ -75,12 +75,12 @@ int Calculator::Bits() const
 
 void Calculator::SetBits(int bits)
 {
-    if (bits == bits_)
+    if (bits == bits_ || real_)
     {
         return;
     }
     bits_ = bits;
-    ans_ = progcalc::MaskToWidth(ans_, bits_);
+    ans_ = progcalc::ToInteger(ans_, bits_);
     emit ModeChanged();
     Update();
 }
@@ -99,6 +99,11 @@ void Calculator::SetSigned(bool isSigned)
     isSigned_ = isSigned;
     emit ModeChanged();
     Update();
+}
+
+bool Calculator::Real() const
+{
+    return real_;
 }
 
 QString Calculator::Result() const
@@ -155,6 +160,16 @@ QString Calculator::Bin() const
     return FromStd(progcalc::BinPanel(shown_));
 }
 
+QString Calculator::F64() const
+{
+    return real_ ? FromStd(progcalc::FormatDouble(progcalc::DoubleOf(shown_))) : QString();
+}
+
+QString Calculator::F64Fields() const
+{
+    return real_ ? FromStd(progcalc::DoubleFields(shown_)) : QString();
+}
+
 bool Calculator::HasCommitted() const
 {
     return hasCommitted_;
@@ -168,9 +183,9 @@ void Calculator::Commit()
     }
     if (!assignedName_.isEmpty())
     {
-        variables_[assignedName_.toStdString()] = shown_;
+        variables_[assignedName_.toStdString()] = value_;
     }
-    ans_ = shown_;
+    ans_ = value_;
     hasCommitted_ = true;
     SetInput("");
 }
@@ -179,7 +194,7 @@ void Calculator::Clear()
 {
     if (input_.isEmpty())
     {
-        ans_ = 0;
+        ans_ = uint64_t{0};
         hasCommitted_ = false;
         Update();
         return;
@@ -205,13 +220,41 @@ void Calculator::CycleBits()
     SetBits(bits_ == 64 ? 8 : bits_ * 2);
 }
 
+void Calculator::ToggleReal()
+{
+    const progcalc::Value shown = DisplayValue(shown_);
+    if (real_)
+    {
+        bits_ = integerBits_;
+        real_ = false;
+    }
+    else
+    {
+        integerBits_ = bits_;
+        bits_ = 64;
+        real_ = true;
+    }
+    ans_ = Convert(ans_);
+    shown_ = DisplayBits(shown);
+    emit ModeChanged();
+    Update();
+}
+
 QString Calculator::AnsEntryForm() const
 {
-    return FromStd(progcalc::EntryForm(ans_, radix_, bits_, isSigned_));
+    if (const auto *real = std::get_if<double>(&ans_))
+    {
+        return FromStd(progcalc::RealEntryForm(*real));
+    }
+    return FromStd(progcalc::EntryForm(std::get<uint64_t>(ans_), radix_, bits_, isSigned_));
 }
 
 QString Calculator::CopyText() const
 {
+    if (real_)
+    {
+        return FromStd(progcalc::FormatDouble(progcalc::DoubleOf(shown_)));
+    }
     return FromStd(progcalc::CopyForm(shown_, radix_, bits_, isSigned_));
 }
 
@@ -220,12 +263,45 @@ void Calculator::CopyResult() const
     QGuiApplication::clipboard()->setText(CopyText());
 }
 
+int Calculator::WordBits() const
+{
+    return real_ ? integerBits_ : bits_;
+}
+
+progcalc::Value Calculator::Convert(const progcalc::Value &value) const
+{
+    if (real_)
+    {
+        return progcalc::ToReal(value, WordBits(), isSigned_);
+    }
+    return progcalc::ToInteger(value, bits_);
+}
+
+uint64_t Calculator::DisplayBits(const progcalc::Value &value) const
+{
+    if (real_)
+    {
+        return progcalc::DoubleDisplayBits(progcalc::ToReal(value, WordBits(), isSigned_));
+    }
+    return progcalc::ToInteger(value, bits_);
+}
+
+progcalc::Value Calculator::DisplayValue(uint64_t bits) const
+{
+    if (real_)
+    {
+        return progcalc::DoubleOf(bits);
+    }
+    return bits;
+}
+
 progcalc::Context Calculator::MakeContext() const
 {
     progcalc::Context context;
-    context.bits = bits_;
+    context.bits = WordBits();
     context.isSigned = isSigned_;
     context.radix = radix_;
+    context.real = real_;
     context.variables = variables_;
     context.ans = ans_;
     return context;
@@ -235,7 +311,8 @@ void Calculator::Update()
 {
     if (input_.trimmed().isEmpty())
     {
-        shown_ = ans_;
+        value_ = ans_;
+        shown_ = DisplayBits(ans_);
         message_.clear();
         assignedName_.clear();
         flags_ = {};
@@ -246,7 +323,8 @@ void Calculator::Update()
     try
     {
         const progcalc::Evaluation evaluation = progcalc::Evaluate(input_.toStdString(), MakeContext());
-        shown_ = evaluation.value;
+        value_ = evaluation.value;
+        shown_ = DisplayBits(evaluation.value);
         flags_ = evaluation.flags;
         assignedName_ = evaluation.assignedName ? FromStd(*evaluation.assignedName) : QString();
         message_.clear();

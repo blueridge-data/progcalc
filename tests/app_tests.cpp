@@ -37,6 +37,8 @@ class AppTests : public QObject
         calculator.SetInput("-1");
         calculator.SetSigned(true);
         calculator.SetInput("1 +");
+        calculator.ToggleReal();
+        calculator.SetInput("1/3");
 
         for (const QQmlError &warning : warnings)
         {
@@ -83,6 +85,10 @@ class AppTests : public QObject
         calculator.SetSigned(false);
         calculator.SetInput("-1");
         save("64-bit");
+
+        calculator.ToggleReal();
+        calculator.SetInput("(1/255)*45");
+        save("real");
     }
 
     void ResultUpdatesAsYouType()
@@ -161,6 +167,56 @@ class AppTests : public QObject
         calculator.SetInput("1 $ 2");
         calculator.SetRadix(10);
         QCOMPARE(calculator.Input(), QString("1 $ 2"));
+    }
+
+    void RealModeEvaluatesInDoubles()
+    {
+        Calculator calculator;
+        calculator.ToggleReal();
+        QVERIFY(calculator.Real());
+        QCOMPARE(calculator.Bits(), 64);
+
+        calculator.SetInput("(1/255)*45");
+        QCOMPARE(calculator.Result(), QString("0.1764705882352941"));
+        QCOMPARE(calculator.F64(), QString("0.1764705882352941"));
+        QCOMPARE(calculator.F64Fields(), QString("sign 0  exp -3  mant 0x6969696969696"));
+        QCOMPARE(calculator.Hex(), QString("0x3FC6_9696_9696_9696"));
+
+        // Word size is fixed while real mode is on, and comes back after.
+        calculator.CycleBits();
+        QCOMPARE(calculator.Bits(), 64);
+        calculator.ToggleReal();
+        QCOMPARE(calculator.Bits(), 32);
+        QVERIFY(calculator.F64().isEmpty());
+    }
+
+    void AnsConvertsBetweenModes()
+    {
+        Calculator calculator;
+        calculator.SetBits(8);
+        calculator.SetSigned(true);
+        calculator.SetInput("0xFF");
+        calculator.Commit();
+
+        // Signed 8-bit 0xFF is -1, which real mode reads as -1.0. Values for the double come from
+        // the Emacs progcalc.
+        calculator.ToggleReal();
+        QCOMPARE(calculator.Result(), QString("-1.0"));
+        QCOMPARE(calculator.AnsEntryForm(), QString("-1.0"));
+
+        calculator.SetInput("ans * 1e20 / 1e20 * 1.0e20");
+        QCOMPARE(calculator.Message(), QString("'E' is not a DEC digit"));
+        calculator.SetInput("-1.0e20");
+        calculator.Commit();
+        QCOMPARE(calculator.AnsEntryForm(), QString("-1.0e+20"));
+
+        calculator.SetInput("half = 2.5");
+        calculator.Commit();
+        calculator.ToggleReal();
+        QCOMPARE(calculator.Bits(), 8);
+        calculator.SetInput("half");
+        QCOMPARE(calculator.Result(), QString("2"));
+        QCOMPARE(calculator.Flags(), QString("truncated"));
     }
 
     void ModesCycle()

@@ -24,6 +24,8 @@ struct Token
     // Integer: the low 64 bits, and whether the literal had more than that.
     uint64_t integer = 0;
     bool exceeds64Bits = false;
+    // The literal's exact value rounded to a double, for real mode, however wide it is.
+    double realValue = 0.0;
     // Float: the literal read as a double, and directly as a float for an "f" suffix.
     double doubleValue = 0.0;
     float singleValue = 0.0f;

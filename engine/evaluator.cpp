@@ -5,6 +5,8 @@
 #include "word.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstring>
 #include <vector>
 
 namespace progcalc
@@ -16,6 +18,70 @@ namespace
 // product, which is checked for overflow separately. __extension__ keeps -Wpedantic quiet about
 // the GCC/Clang type.
 __extension__ typedef __int128 Wide;
+
+struct Arity
+{
+    std::string_view name;
+    size_t min;
+    size_t max; // 0 means any number
+};
+
+const std::vector<Arity> INTEGER_FUNCTIONS = {
+    {"rol", 2, 2},  {"ror", 2, 2},   {"popcount", 1, 1}, {"clz", 1, 1}, {"ctz", 1, 1}, {"bswap", 1, 1}, {"bit", 1, 1},
+    {"mask", 2, 2}, {"field", 3, 3}, {"sext", 2, 2},     {"min", 1, 0}, {"max", 1, 0}, {"abs", 1, 1},
+};
+
+const std::vector<Arity> REAL_FUNCTIONS = {
+    {"sqrt", 1, 1},  {"floor", 1, 1}, {"ceil", 1, 1}, {"round", 1, 1},
+    {"trunc", 1, 1}, {"min", 1, 0},   {"max", 1, 0},  {"abs", 1, 1},
+};
+
+// Checks that name is a function of the current mode, called with a number of arguments it takes.
+void CheckCall(const std::string &name, size_t count, const std::vector<Arity> &functions,
+               const std::vector<Arity> &otherModeFunctions, const std::string &otherMode)
+{
+    const auto named = [&name](const Arity &arity) { return arity.name == name; };
+    const auto arity = std::find_if(functions.begin(), functions.end(), named);
+    if (arity == functions.end())
+    {
+        if (std::any_of(otherModeFunctions.begin(), otherModeFunctions.end(), named))
+        {
+            throw Error("'" + name + "' needs " + otherMode + " mode");
+        }
+        throw Error("Unknown function '" + name + "'");
+    }
+
+    if (count < arity->min || (arity->max != 0 && count > arity->max))
+    {
+        const size_t shown = arity->max != 0 ? arity->max : arity->min;
+        const std::string range = arity->max == 0            ? "at least "
+                                  : arity->min != arity->max ? std::to_string(arity->min) + " to "
+                                                             : "";
+        throw Error("'" + name + "' takes " + range + std::to_string(shown) + " argument" + (shown == 1 ? "" : "s"));
+    }
+}
+
+// The low 64 bits of a finite double truncated toward zero, as the exact integer would have them.
+uint64_t TruncatedLowBits(double x)
+{
+    const double magnitude = std::fabs(std::trunc(x));
+    uint64_t bits;
+    if (magnitude < 18446744073709551616.0)
+    {
+        bits = static_cast<uint64_t>(magnitude);
+    }
+    else
+    {
+        // Past 2^64, so the value is its 53-bit mantissa shifted left by at least 11: converting
+        // it straight to an integer type would be undefined behaviour.
+        int exponent;
+        const double fraction = std::frexp(magnitude, &exponent);
+        const uint64_t mantissa = static_cast<uint64_t>(std::ldexp(fraction, 53));
+        const int shift = exponent - 53;
+        bits = shift >= 64 ? 0 : mantissa << shift;
+    }
+    return x < 0 ? uint64_t{0} - bits : bits;
+}
 
 // Every value is kept masked to the word, as an unsigned bit pattern. The "view" is how the
 // current mode reads it: two's complement in signed mode, plain unsigned otherwise.
@@ -161,11 +227,11 @@ class Evaluator
         return DoubleBits(node.doubleValue);
     }
 
-    uint64_t Lookup(const std::string &name) const
+    uint64_t Lookup(const std::string &name)
     {
         if (name == "ans")
         {
-            return Mask(context_.ans);
+            return ToInteger(context_.ans, bits_, &flags_);
         }
         if (name == "pin")
         {
@@ -177,7 +243,7 @@ class Evaluator
         }
         if (const auto variable = context_.variables.find(name); variable != context_.variables.end())
         {
-            return Mask(variable->second);
+            return ToInteger(variable->second, bits_, &flags_);
         }
 
         bool looksHex = true;
@@ -396,47 +462,7 @@ class Evaluator
 
     uint64_t Call(const std::string &name, const std::vector<uint64_t> &args)
     {
-        struct Arity
-        {
-            std::string_view name;
-            size_t min;
-            size_t max; // 0 means any number
-        };
-        static constexpr Arity FUNCTIONS[] = {
-            {"rol", 2, 2},   {"ror", 2, 2}, {"popcount", 1, 1}, {"clz", 1, 1},   {"ctz", 1, 1},
-            {"bswap", 1, 1}, {"bit", 1, 1}, {"mask", 2, 2},     {"field", 3, 3}, {"sext", 2, 2},
-            {"min", 1, 0},   {"max", 1, 0}, {"abs", 1, 1},
-        };
-        static constexpr std::string_view REAL_ONLY[] = {"sqrt", "floor", "ceil", "round", "trunc"};
-
-        const Arity *arity = nullptr;
-        for (const Arity &candidate : FUNCTIONS)
-        {
-            if (candidate.name == name)
-            {
-                arity = &candidate;
-            }
-        }
-        if (arity == nullptr)
-        {
-            for (std::string_view realOnly : REAL_ONLY)
-            {
-                if (realOnly == name)
-                {
-                    throw Error("'" + name + "' needs real mode");
-                }
-            }
-            throw Error("Unknown function '" + name + "'");
-        }
-        if (args.size() < arity->min || (arity->max != 0 && args.size() > arity->max))
-        {
-            const size_t shown = arity->max != 0 ? arity->max : arity->min;
-            std::string range = arity->max == 0            ? "at least "
-                                : arity->min != arity->max ? std::to_string(arity->min) + " to "
-                                                           : "";
-            throw Error("'" + name + "' takes " + range + std::to_string(shown) + " argument" +
-                        (shown == 1 ? "" : "s"));
-        }
+        CheckCall(name, args.size(), INTEGER_FUNCTIONS, REAL_FUNCTIONS, "real");
 
         if (name == "rol")
         {
@@ -541,17 +567,272 @@ class Evaluator
     Flags flags_;
 };
 
+// The same trees evaluated in doubles, following IEEE-754: division by zero gives an infinity
+// or NaN rather than an error. Bitwise operators and the bit functions need integer mode.
+class RealEvaluator
+{
+  public:
+    explicit RealEvaluator(const Context &context) : context_(context)
+    {
+    }
+
+    double Evaluate(const Node &node) const
+    {
+        switch (node.kind)
+        {
+        case NodeKind::Integer:
+            return node.realValue;
+        case NodeKind::Float:
+            // 1.5f is rounded to single precision.
+            return node.single ? static_cast<double>(node.singleValue) : node.doubleValue;
+        case NodeKind::Variable:
+            return Lookup(node.name);
+        case NodeKind::Call: {
+            std::vector<double> arguments;
+            for (const Node &child : node.children)
+            {
+                arguments.push_back(Evaluate(child));
+            }
+            return Call(node.name, arguments);
+        }
+        case NodeKind::Unary:
+            return Unary(node.name, Evaluate(node.children[0]));
+        case NodeKind::Binary: {
+            const double a = Evaluate(node.children[0]);
+            const double b = Evaluate(node.children[1]);
+            return Binary(node.name, a, b);
+        }
+        }
+        return 0.0;
+    }
+
+  private:
+    static double Bool(bool condition)
+    {
+        return condition ? 1.0 : 0.0;
+    }
+
+    [[noreturn]] static void IntegerOnly(const std::string &op)
+    {
+        throw Error("'" + op + "' needs integer mode");
+    }
+
+    double Lookup(const std::string &name) const
+    {
+        if (name == "ans")
+        {
+            return ToReal(context_.ans, context_.bits, context_.isSigned);
+        }
+        if (name == "pin")
+        {
+            if (!context_.pin)
+            {
+                throw Error("Nothing is pinned");
+            }
+            double pinned;
+            std::memcpy(&pinned, &*context_.pin, sizeof pinned);
+            return pinned;
+        }
+        if (const auto variable = context_.variables.find(name); variable != context_.variables.end())
+        {
+            return ToReal(variable->second, context_.bits, context_.isSigned);
+        }
+        if (name == "pi")
+        {
+            // Emacs's float-pi: the double nearest to pi.
+            return 3.14159265358979323846;
+        }
+
+        std::string lower = name;
+        std::transform(lower.begin(), lower.end(), lower.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (lower == "inf")
+        {
+            return HUGE_VAL;
+        }
+        if (lower == "nan")
+        {
+            return std::nan("");
+        }
+        throw Error("Unknown name '" + name + "'");
+    }
+
+    static double Unary(const std::string &op, double a)
+    {
+        if (op == "-")
+        {
+            return -a;
+        }
+        if (op == "+")
+        {
+            return a;
+        }
+        if (op == "!")
+        {
+            return Bool(a == 0);
+        }
+        IntegerOnly(op);
+    }
+
+    static double Binary(const std::string &op, double a, double b)
+    {
+        if (op == "+")
+        {
+            return a + b;
+        }
+        if (op == "-")
+        {
+            return a - b;
+        }
+        if (op == "*")
+        {
+            return a * b;
+        }
+        if (op == "/")
+        {
+            return a / b;
+        }
+        if (op == "%")
+        {
+            // C's fmod, written as the Emacs version computes it: the remainder of the magnitudes,
+            // given the sign of a. That also gives a NaN result the same sign bit, which the
+            // panels show.
+            return std::copysign(std::fmod(std::fabs(a), std::fabs(b)), a);
+        }
+        if (op == "**")
+        {
+            return std::pow(a, b);
+        }
+        if (op == "==")
+        {
+            return Bool(a == b);
+        }
+        if (op == "!=")
+        {
+            return Bool(a != b);
+        }
+        if (op == "<")
+        {
+            return Bool(a < b);
+        }
+        if (op == ">")
+        {
+            return Bool(a > b);
+        }
+        if (op == "<=")
+        {
+            return Bool(a <= b);
+        }
+        if (op == ">=")
+        {
+            return Bool(a >= b);
+        }
+        // NaN compares unequal to everything, 0 included, so it counts as true.
+        if (op == "&&")
+        {
+            return Bool(a != 0 && b != 0);
+        }
+        if (op == "||")
+        {
+            return Bool(a != 0 || b != 0);
+        }
+        IntegerOnly(op);
+    }
+
+    static double Call(const std::string &name, const std::vector<double> &args)
+    {
+        CheckCall(name, args.size(), REAL_FUNCTIONS, INTEGER_FUNCTIONS, "integer");
+
+        if (name == "sqrt")
+        {
+            return std::sqrt(args[0]);
+        }
+        if (name == "floor")
+        {
+            return std::floor(args[0]);
+        }
+        if (name == "ceil")
+        {
+            return std::ceil(args[0]);
+        }
+        if (name == "round")
+        {
+            // Halfway cases go away from zero, as C's round does. Written the way the Emacs
+            // version computes it, so the two agree on every input.
+            const double whole = std::trunc(args[0]);
+            return std::fabs(args[0] - whole) >= 0.5 ? whole + std::copysign(1.0, args[0]) : whole;
+        }
+        if (name == "trunc")
+        {
+            return std::trunc(args[0]);
+        }
+        if (name == "min" || name == "max")
+        {
+            // As in Emacs: any NaN makes the result NaN, and of equal values the first wins.
+            double best = args[0];
+            for (double arg : args)
+            {
+                if (std::isnan(arg))
+                {
+                    return arg;
+                }
+                if (name == "min" ? arg < best : arg > best)
+                {
+                    best = arg;
+                }
+            }
+            return best;
+        }
+        return std::fabs(args[0]);
+    }
+
+    const Context &context_;
+};
+
 } // namespace
 
 Evaluation Evaluate(std::string_view text, const Context &context)
 {
     ParsedInput input = Parse(text, context.radix);
-    Evaluator evaluator(context);
     Evaluation evaluation;
     evaluation.assignedName = std::move(input.assignedName);
+    if (context.real)
+    {
+        evaluation.value = RealEvaluator(context).Evaluate(input.tree);
+        return evaluation;
+    }
+
+    Evaluator evaluator(context);
     evaluation.value = evaluator.Evaluate(input.tree);
     evaluation.flags = evaluator.GetFlags();
     return evaluation;
+}
+
+uint64_t ToInteger(const Value &value, int bits, Flags *flags)
+{
+    if (const auto *integer = std::get_if<uint64_t>(&value))
+    {
+        return MaskToWidth(*integer, bits);
+    }
+
+    const double real = std::get<double>(value);
+    const bool finite = std::isfinite(real);
+    if (flags != nullptr && (!finite || real != std::trunc(real)))
+    {
+        flags->truncated = true;
+    }
+    return finite ? MaskToWidth(TruncatedLowBits(real), bits) : 0;
+}
+
+double ToReal(const Value &value, int bits, bool isSigned)
+{
+    if (const auto *real = std::get_if<double>(&value))
+    {
+        return *real;
+    }
+
+    const uint64_t word = MaskToWidth(std::get<uint64_t>(value), bits);
+    return isSigned ? static_cast<double>(AsSigned(word, bits)) : static_cast<double>(word);
 }
 
 } // namespace progcalc

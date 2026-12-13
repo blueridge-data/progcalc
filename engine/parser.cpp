@@ -140,6 +140,7 @@ class Parser
             Node node{NodeKind::Integer, token.text};
             node.integer = token.integer;
             node.exceeds64Bits = token.exceeds64Bits;
+            node.realValue = token.realValue;
             return node;
         }
         case TokenKind::Float: {

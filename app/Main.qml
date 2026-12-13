@@ -25,6 +25,10 @@ ApplicationWindow {
         onActivated: calculator.isSigned = !calculator.isSigned
     }
     Shortcut {
+        sequence: "Ctrl+F"
+        onActivated: calculator.ToggleReal()
+    }
+    Shortcut {
         sequence: "Ctrl+Shift+C"
         onActivated: calculator.CopyResult()
     }
@@ -188,6 +192,42 @@ ApplicationWindow {
                     }
                 }
             }
+
+            // In real mode the panels show the double's bits; this line shows the double itself.
+            RowLayout {
+                visible: calculator.real
+                Layout.fillWidth: true
+                Layout.topMargin: 6
+                spacing: 12
+
+                Label {
+                    Layout.preferredWidth: 48
+                    horizontalAlignment: Text.AlignHCenter
+                    padding: 3
+                    text: "F64"
+                    font.family: window.mono
+                    font.pixelSize: 14
+                    color: Material.hintTextColor
+                }
+                TextEdit {
+                    readOnly: true
+                    selectByMouse: true
+                    text: calculator.f64
+                    font.family: window.mono
+                    font.pixelSize: 15
+                    color: Material.foreground
+                    selectionColor: Material.accent
+                    selectedTextColor: Material.background
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: calculator.f64Fields
+                    font.family: window.mono
+                    font.pixelSize: 13
+                    color: Material.hintTextColor
+                    elide: Text.ElideRight
+                }
+            }
         }
 
         Item {
@@ -199,21 +239,29 @@ ApplicationWindow {
             spacing: 4
 
             Button {
+                visible: !calculator.real
                 flat: true
                 focusPolicy: Qt.NoFocus
                 text: calculator.bits + "-bit"
                 onClicked: calculator.CycleBits()
             }
             Button {
+                visible: !calculator.real
                 flat: true
                 focusPolicy: Qt.NoFocus
                 text: calculator.isSigned ? "signed" : "unsigned"
                 onClicked: calculator.isSigned = !calculator.isSigned
             }
+            Button {
+                flat: true
+                focusPolicy: Qt.NoFocus
+                text: calculator.real ? "real (64-bit double)" : "integer"
+                onClicked: calculator.ToggleReal()
+            }
             Label {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignRight
-                text: "Enter commit · Tab base · Ctrl+B size · Ctrl+S sign · Ctrl+Shift+C copy · Esc clear"
+                text: "Enter commit · Tab base · Ctrl+B size · Ctrl+S sign · Ctrl+F real · Ctrl+Shift+C copy · Esc clear"
                 font.pixelSize: 11
                 color: Material.hintTextColor
                 elide: Text.ElideLeft

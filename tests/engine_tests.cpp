@@ -76,7 +76,7 @@ class EngineTests : public QObject
     {
         const Evaluation evaluation = Evaluate("total = 2 + 3", Context{});
         QCOMPARE(evaluation.assignedName.value_or(""), std::string("total"));
-        QCOMPARE(evaluation.value, quint64{5});
+        QCOMPARE(std::get<uint64_t>(evaluation.value), quint64{5});
         QVERIFY(!Evaluate("2 + 3", Context{}).assignedName);
     }
 
@@ -136,8 +136,34 @@ class EngineTests : public QObject
     // all the differences show at once.
     void MatchesEmacsReference()
     {
-        std::ifstream file(REFERENCE_FILE);
-        QVERIFY2(file, "tests/reference/integer.tsv is missing: run bin/reference");
+        CompareWithReference(REFERENCE_FILE, false);
+    }
+
+    void MatchesEmacsRealReference()
+    {
+        CompareWithReference(REAL_REFERENCE_FILE, true);
+    }
+
+    void RealValuesConvertForIntegerMode()
+    {
+        Flags flags;
+        QCOMPARE(ToInteger(Value{2.5}, 32, &flags), quint64{2});
+        QVERIFY(flags.truncated);
+        QCOMPARE(ToInteger(Value{-1.0}, 8), quint64{0xFF});
+        // Past 2^64, only the low bits of the exact integer are left: 2^70 has none of them.
+        QCOMPARE(ToInteger(Value{1180591620717411303424.0}, 64), quint64{0});
+        QCOMPARE(ToInteger(Value{std::nan("")}, 32), quint64{0});
+        QCOMPARE(ToReal(Value{uint64_t{0xFF}}, 8, true), -1.0);
+        QCOMPARE(ToReal(Value{uint64_t{0xFF}}, 8, false), 255.0);
+    }
+
+  private:
+    // Reads lines of base, bits, u or s, expression, then the expected value (and flags, in
+    // integer mode), and evaluates each with the variables generate.el uses.
+    void CompareWithReference(const char *path, bool real)
+    {
+        std::ifstream file(path);
+        QVERIFY2(file, "A reference file in tests/reference is missing: run bin/reference");
 
         int lines = 0;
         int mismatches = 0;
@@ -157,30 +183,21 @@ class EngineTests : public QObject
             context.radix = std::stoi(radix);
             context.bits = std::stoi(bits);
             context.isSigned = sign == "s";
-            context.variables = {{"mask", 0xFF00}, {"x", 5}};
-            context.ans = 42;
+            context.real = real;
+            context.variables = {
+                {"mask", uint64_t{0xFF00}}, {"x", uint64_t{5}}, {"r", 2.5}, {"neg", -2.5}, {"big", 1e30},
+            };
+            context.ans = uint64_t{42};
             context.pin = 0x1234;
 
-            const std::string want = expected == "error" ? "error" : expected + " " + flags;
+            const std::string want = expected == "error" || real ? expected : expected + " " + flags;
             std::string got;
             try
             {
                 const Evaluation evaluation = Evaluate(expression, context);
-                std::vector<std::string> raised;
-                if (evaluation.flags.overflow)
-                {
-                    raised.push_back("overflow");
-                }
-                if (evaluation.flags.truncated)
-                {
-                    raised.push_back("truncated");
-                }
-                std::string joined = raised.empty() ? "-" : raised[0];
-                for (size_t i = 1; i < raised.size(); ++i)
-                {
-                    joined += "," + raised[i];
-                }
-                got = QString::number(evaluation.value, 16).toUpper().toStdString() + " " + joined;
+                got = real ? FormatDouble(std::get<double>(evaluation.value))
+                           : QString::number(std::get<uint64_t>(evaluation.value), 16).toUpper().toStdString() + " " +
+                                 FlagsText(evaluation.flags);
             }
             catch (const Error &)
             {
@@ -201,6 +218,19 @@ class EngineTests : public QObject
 
         QVERIFY(lines > 0);
         QCOMPARE(mismatches, 0);
+    }
+
+    static std::string FlagsText(const Flags &flags)
+    {
+        if (flags.overflow && flags.truncated)
+        {
+            return "overflow,truncated";
+        }
+        if (flags.overflow)
+        {
+            return "overflow";
+        }
+        return flags.truncated ? "truncated" : "-";
     }
 };
 

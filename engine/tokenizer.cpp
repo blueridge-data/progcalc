@@ -5,6 +5,7 @@
 #include <array>
 #include <cctype>
 #include <charconv>
+#include <cmath>
 
 namespace progcalc
 {
@@ -137,6 +138,51 @@ int DigitValue(char c)
     return -1;
 }
 
+// The exact value of the digits (lowercase, no prefix, already checked) rounded to the nearest
+// double, however many digits there are.
+double RealValue(const std::string &digits, int radix)
+{
+    if (radix == 10)
+    {
+        // from_chars rounds correctly whatever the length, and ignores the locale.
+        double value = 0.0;
+        std::from_chars(digits.data(), digits.data() + digits.size(), value);
+        return value;
+    }
+
+    // A power-of-two base: keep the first 64 significant bits and how many bits follow them.
+    // Any set bit among those that follow goes into bit 0, eleven places below where the
+    // conversion to 53 bits rounds, so a value just past a halfway point rounds up as it should.
+    const int bitsPerDigit = radix == 16 ? 4 : radix == 8 ? 3 : 1;
+    uint64_t leading = 0;
+    int leadingBits = 0;
+    int droppedBits = 0;
+    bool droppedOnes = false;
+    for (char c : digits)
+    {
+        const int digit = DigitValue(c);
+        for (int bit = bitsPerDigit - 1; bit >= 0; --bit)
+        {
+            const bool one = ((digit >> bit) & 1) != 0;
+            if (leadingBits == 0 && !one)
+            {
+                continue;
+            }
+            if (leadingBits < 64)
+            {
+                leading = (leading << 1) | (one ? 1 : 0);
+                ++leadingBits;
+            }
+            else
+            {
+                ++droppedBits;
+                droppedOnes = droppedOnes || one;
+            }
+        }
+    }
+    return std::ldexp(static_cast<double>(leading | (droppedOnes ? 1 : 0)), droppedBits);
+}
+
 Token IntegerToken(std::string_view text, int radix)
 {
     std::string clean;
@@ -191,6 +237,7 @@ Token IntegerToken(std::string_view text, int radix)
         }
         token.integer = token.integer * base + static_cast<uint64_t>(digit);
     }
+    token.realValue = RealValue(clean, radix);
     return token;
 }
 

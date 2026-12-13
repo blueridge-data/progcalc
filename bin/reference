@@ -16,4 +16,5 @@ generate() {
 }
 
 generate eval integer.tsv
+generate real real.tsv
 generate convert conversion.tsv
