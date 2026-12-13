@@ -73,6 +73,8 @@ ColumnLayout {
     readonly property bool hasFields: fields.length > 0
     // Taken in turn by the fields, top first; the Fields panel's swatches use them too.
     readonly property var fieldTints: [theme.blue, theme.yellow, theme.green, theme.magenta]
+    // Leading zeros, above the highest set bit, recede well behind the bits that make up the number.
+    readonly property color unusedBitColor: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.22)
     // A run of bits shown more strongly, while its field is hovered in the Fields panel.
     property int highlightHigh: -1
     property int highlightLow: -1
@@ -294,7 +296,6 @@ ColumnLayout {
                                              : changed ? (set ? Qt.rgba(theme.green.r, theme.green.g, theme.green.b, 0.35)
                                                               : Qt.rgba(theme.red.r, theme.red.g, theme.red.b, 0.3))
                                              : field !== null ? pad.fieldColor(field, highlighted ? 0.45 : 0.16)
-                                             : set ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.2)
                                              : "transparent"
                                         border.width: pad.hoveredBit === bit || highlighted ? 1 : 0
                                         border.color: highlighted && field !== null ? pad.fieldTints[field.color % 4]
@@ -315,9 +316,9 @@ ColumnLayout {
                                             font.bold: cell.set || cell.changed
                                             color: cell.selected ? theme.foreground
                                                  : cell.changed ? (cell.set ? theme.green : theme.red)
-                                                 : cell.set ? (cell.field !== null ? theme.foreground : theme.accent)
-                                                 : cell.bit > pad.highestSetBit && !pad.hasFields ? theme.faint
-                                                 : theme.muted
+                                                 : cell.set ? (cell.field !== null ? theme.foreground : theme.cyan)
+                                                 : cell.bit > pad.highestSetBit && !pad.hasFields ? pad.unusedBitColor
+                                                 : theme.foreground
                                         }
                                     }
                                 }
