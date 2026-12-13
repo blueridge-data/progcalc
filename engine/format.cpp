@@ -5,6 +5,7 @@
 #include "tokenizer.h"
 #include "word.h"
 
+#include <algorithm>
 #include <cfloat>
 #include <charconv>
 #include <cmath>
@@ -203,7 +204,7 @@ std::optional<std::string> ConvertEntry(std::string_view entry, int from, int to
 namespace progcalc
 {
 
-std::string FormatDouble(double value)
+std::string FormatDouble(double value, int bits)
 {
     if (std::isnan(value))
     {
@@ -215,19 +216,33 @@ std::string FormatDouble(double value)
     }
 
     // Emacs starts at 15 digits, the most a double always keeps; below the smallest normal
-    // double (zero and subnormals) it starts at one. to_chars ignores the locale, unlike printf.
+    // double (zero and subnormals) it starts at one. to_chars ignores the locale, unlike printf. A
+    // float starts at 6, the most it always keeps, and needs at most 9.
+    const bool single = bits == 32;
+    const int fewest = single ? (std::fabs(value) < FLT_MIN ? 1 : FLT_DIG) : (std::fabs(value) < DBL_MIN ? 1 : DBL_DIG);
+    const int most = single ? 9 : 17;
     char buffer[64];
     std::string text;
-    for (int precision = std::fabs(value) < DBL_MIN ? 1 : DBL_DIG; precision <= 17; ++precision)
+    for (int precision = fewest; precision <= most; ++precision)
     {
         const auto result = std::to_chars(buffer, buffer + sizeof buffer, value, std::chars_format::general, precision);
         text.assign(buffer, result.ptr);
         double readBack = 0.0;
         std::from_chars(text.data(), text.data() + text.size(), readBack);
-        if (readBack == value)
+        if (single ? static_cast<float>(readBack) == static_cast<float>(value) : readBack == value)
         {
             break;
         }
+    }
+    // Fewer digits than a double's 15 would write a float's whole numbers with an exponent
+    // (1044480 as 1.04448e+06): written out instead, as a double's are, up to the 15 digits where a
+    // double's turn to an exponent too.
+    if (single && text.find('e') != std::string::npos && std::fabs(value) >= 1.0 && std::fabs(value) < 1e15)
+    {
+        const int digits = static_cast<int>(std::floor(std::log10(std::fabs(value)))) + 1;
+        const int precision = std::max(digits, static_cast<int>(text.find('e') - (text[0] == '-' ? 2 : 1)));
+        const auto result = std::to_chars(buffer, buffer + sizeof buffer, value, std::chars_format::general, precision);
+        text.assign(buffer, result.ptr);
     }
 
     if (text.find_first_of(".e") == std::string::npos)
@@ -237,7 +252,7 @@ std::string FormatDouble(double value)
     return text;
 }
 
-std::string RealEntryForm(double value)
+std::string RealEntryForm(double value, int bits)
 {
     if (std::isnan(value))
     {
@@ -248,7 +263,7 @@ std::string RealEntryForm(double value)
         return value > 0 ? "inf" : "-inf";
     }
     // "1e+20" has no point, so it would read back as an integer.
-    std::string text = FormatDouble(value);
+    std::string text = FormatDouble(value, bits);
     if (text.find('.') == std::string::npos)
     {
         text.replace(text.find('e'), 1, ".0e");
@@ -271,6 +286,62 @@ double DoubleOf(uint64_t bits)
     double value;
     std::memcpy(&value, &bits, sizeof value);
     return value;
+}
+
+uint64_t RealDisplayBits(double value, int bits)
+{
+    if (bits != 32)
+    {
+        return DoubleDisplayBits(value);
+    }
+    const uint32_t pattern = SingleBits(static_cast<float>(value));
+    if (std::isnan(value))
+    {
+        return (pattern & 0x80000000) | 0x7FC00000;
+    }
+    return pattern;
+}
+
+double RealOf(uint64_t pattern, int bits)
+{
+    if (bits != 32)
+    {
+        return DoubleOf(pattern);
+    }
+    const auto low = static_cast<uint32_t>(pattern);
+    float value;
+    std::memcpy(&value, &low, sizeof value);
+    return value;
+}
+
+std::string RealFields(uint64_t pattern, int bits)
+{
+    if (bits != 32)
+    {
+        return DoubleFields(pattern);
+    }
+    constexpr int MANTISSA_BITS = 23;
+    constexpr int EXPONENT_MAX = 0xFF;
+    constexpr int BIAS = 127;
+
+    const int sign = static_cast<int>((pattern >> 31) & 1);
+    const int exponent = static_cast<int>((pattern >> MANTISSA_BITS) & EXPONENT_MAX);
+    const uint64_t mantissa = pattern & ((uint64_t{1} << MANTISSA_BITS) - 1);
+    std::string exponentText;
+    if (exponent == EXPONENT_MAX)
+    {
+        exponentText = mantissa == 0 ? "inf" : "nan";
+    }
+    else if (exponent == 0)
+    {
+        exponentText = mantissa == 0 ? "zero" : "subnormal";
+    }
+    else
+    {
+        const int unbiased = exponent - BIAS;
+        exponentText = (unbiased >= 0 ? "+" : "") + std::to_string(unbiased);
+    }
+    return "sign " + std::to_string(sign) + "  exp " + exponentText + "  mant 0x" + Digits(mantissa, 16);
 }
 
 std::string DoubleFields(uint64_t bits)

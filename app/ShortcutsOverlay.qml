@@ -12,7 +12,7 @@ Popup {
         ["↑  /  ↓", "Earlier / later expressions, kept between runs"],
         ["Tab  /  Shift+Tab", "Next / previous input base"],
         ["Alt+H  D  O  B", "Input in HEX, DEC, OCT or BIN"],
-        ["Alt+W", "Next word size"],
+        ["Alt+W", "Next word size; in float mode, float or double"],
         ["Alt+S", "Signed / unsigned"],
         ["Alt+R", "Integer / floating point"],
         ["Ctrl+C", "Copy the result, when nothing is selected"],

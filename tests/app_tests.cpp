@@ -79,6 +79,12 @@ class AppTests : public QObject
         bitPad->setProperty("selectionHigh", 62);
         bitPad->setProperty("selectionLow", 52);
         calculator.SetInput("2.5");
+        // And as a float.
+        calculator.SetBits(32);
+        bitPad->setProperty("hoveredBit", 31);
+        bitPad->setProperty("selectionHigh", 30);
+        bitPad->setProperty("selectionLow", 23);
+        calculator.SetBits(64);
 
         // Both lists, with something in them and with a variable of each kind.
         calculator.SetInput("half = 0.5");
@@ -276,6 +282,10 @@ class AppTests : public QObject
         calculator.ToggleReal();
         calculator.SetInput("(1/255)*45");
         save("real");
+        calculator.SetBits(32);
+        calculator.SetInput("0.1 + 0.2");
+        save("real-float");
+        calculator.SetBits(64);
 
         QMetaObject::invokeMethod(engine.rootObjects().value(0)->findChild<QObject *>("shortcuts"), "open");
         // Past the overlay's opening animation.
@@ -622,6 +632,52 @@ class AppTests : public QObject
         QTest::keyClick(window, Qt::Key_P, Qt::ControlModifier);
         QVERIFY(calculator.Pinned());
         QCOMPARE(calculator.Compare().value("count").toInt(), 0);
+    }
+
+    void FloatModeTakesFloatsOrDoubles()
+    {
+        Calculator calculator;
+        calculator.ToggleReal();
+        QCOMPARE(calculator.Bits(), 64);
+        QCOMPARE(calculator.LayoutName(), QString("IEEE double"));
+
+        calculator.SetBits(32);
+        QCOMPARE(calculator.Bits(), 32);
+        QCOMPARE(calculator.LayoutName(), QString("IEEE float"));
+        calculator.SetInput("0.1 + 0.2");
+        QCOMPARE(calculator.Result(), QString("0.3"));
+        QCOMPARE(calculator.Hex(), QString("0x3E99_999A"));
+        QCOMPARE(calculator.BitString().size(), 32);
+        QCOMPARE(calculator.F64Fields(), QString("sign 0  exp -2  mant 0x19999A"));
+        QCOMPARE(calculator.FieldList().size(), 3);
+
+        // Flipping the sign bit flips the float's sign.
+        calculator.FlipBit(31);
+        QCOMPARE(calculator.Result(), QString("-0.3"));
+
+        // Sizes that aren't a float's or a double's are passed over.
+        calculator.SetBits(8);
+        QCOMPARE(calculator.Bits(), 32);
+
+        // Back to doubles, the entry is worked out again in them.
+        calculator.SetInput("0.1 + 0.2");
+        calculator.SetBits(64);
+        QCOMPARE(calculator.Result(), QString("0.30000000000000004"));
+        calculator.CycleBits();
+        QCOMPARE(calculator.Bits(), 32);
+
+        // Integer mode keeps its own word, and float mode its size, also between runs.
+        calculator.ToggleReal();
+        QCOMPARE(calculator.Bits(), 32);
+        calculator.SetBits(16);
+        calculator.ToggleReal();
+        QCOMPARE(calculator.Bits(), 32);
+        Calculator restored;
+        restored.RestoreState(calculator.SaveState());
+        QVERIFY(restored.Real());
+        QCOMPARE(restored.Bits(), 32);
+        restored.ToggleReal();
+        QCOMPARE(restored.Bits(), 16);
     }
 
     void FieldsShowTheirViews()
@@ -1324,9 +1380,7 @@ class AppTests : public QObject
         QCOMPARE(calculator.F64Fields(), QString("sign 0  exp -3  mant 0x6969696969696"));
         QCOMPARE(calculator.Hex(), QString("0x3FC6_9696_9696_9696"));
 
-        // Word size is fixed while real mode is on, and comes back after.
-        calculator.CycleBits();
-        QCOMPARE(calculator.Bits(), 64);
+        // The integer word is kept aside while real mode is on, and comes back after.
         calculator.ToggleReal();
         QCOMPARE(calculator.Bits(), 32);
         QVERIFY(calculator.F64().isEmpty());

@@ -1,6 +1,7 @@
 #include "evaluator.h"
 
 #include "error.h"
+#include "format.h"
 #include "ieee754.h"
 #include "word.h"
 
@@ -591,6 +592,13 @@ class RealEvaluator
 
     double Evaluate(const Node &node) const
     {
+        const double value = Step(node);
+        return context_.realBits == 32 ? static_cast<double>(static_cast<float>(value)) : value;
+    }
+
+  private:
+    double Step(const Node &node) const
+    {
         switch (node.kind)
         {
         case NodeKind::Integer:
@@ -619,7 +627,6 @@ class RealEvaluator
         return 0.0;
     }
 
-  private:
     static double Bool(bool condition)
     {
         return condition ? 1.0 : 0.0;
@@ -642,9 +649,7 @@ class RealEvaluator
             {
                 throw Error("Nothing is pinned");
             }
-            double pinned;
-            std::memcpy(&pinned, &*context_.pin, sizeof pinned);
-            return pinned;
+            return RealOf(*context_.pin, context_.realBits);
         }
         if (const auto variable = context_.variables.find(name); variable != context_.variables.end())
         {

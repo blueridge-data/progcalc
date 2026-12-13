@@ -41,6 +41,7 @@ QString BitRanges(uint64_t value)
 
 // The layout real mode shows its double with.
 constexpr const char *REAL_LAYOUT = "IEEE double";
+constexpr const char *SINGLE_LAYOUT = "IEEE float";
 
 QString FromStd(const std::string &text)
 {
@@ -156,8 +157,25 @@ int Calculator::Bits() const
 
 void Calculator::SetBits(int bits)
 {
-    if (bits == bits_ || real_)
+    if (bits == bits_)
     {
+        return;
+    }
+    // In real mode, 32 for floats and 64 for doubles. The value shown is read again as the new
+    // size has it: a double's nearest float, or a float's exact double.
+    if (real_)
+    {
+        if (bits != 32 && bits != 64)
+        {
+            return;
+        }
+        const progcalc::Value shown = DisplayValue(shown_);
+        realBits_ = bits;
+        bits_ = bits;
+        shown_ = DisplayBits(shown);
+        emit ModeChanged();
+        emit LayoutsChanged();
+        Update();
         return;
     }
     bits_ = bits;
@@ -243,12 +261,12 @@ QString Calculator::Bin() const
 
 QString Calculator::F64() const
 {
-    return real_ ? FromStd(progcalc::FormatDouble(progcalc::DoubleOf(shown_))) : QString();
+    return real_ ? FromStd(progcalc::FormatDouble(progcalc::RealOf(shown_, realBits_), realBits_)) : QString();
 }
 
 QString Calculator::F64Fields() const
 {
-    return real_ ? FromStd(progcalc::DoubleFields(shown_)) : QString();
+    return real_ ? FromStd(progcalc::RealFields(shown_, realBits_)) : QString();
 }
 
 bool Calculator::HasCommitted() const
@@ -354,14 +372,14 @@ QString Calculator::ExpressionInCurrentBase(const HistoryEntry &entry) const
 QString Calculator::ShownForm(const progcalc::Value &value) const
 {
     const uint64_t bits = DisplayBits(value);
-    return real_ ? FromStd(progcalc::FormatDouble(progcalc::DoubleOf(bits)))
+    return real_ ? FromStd(progcalc::FormatDouble(progcalc::RealOf(bits, realBits_), realBits_))
                  : FromStd(progcalc::CopyForm(bits, radix_, bits_, isSigned_));
 }
 
 QString Calculator::TypedForm(const progcalc::Value &value) const
 {
     const uint64_t bits = DisplayBits(value);
-    return real_ ? FromStd(progcalc::RealEntryForm(progcalc::DoubleOf(bits)))
+    return real_ ? FromStd(progcalc::RealEntryForm(progcalc::RealOf(bits, realBits_), realBits_))
                  : FromStd(progcalc::EntryForm(bits, radix_, bits_, isSigned_));
 }
 
@@ -525,7 +543,11 @@ QVariantList Calculator::LayoutList() const
 
 QString Calculator::LayoutName() const
 {
-    return real_ ? QString(REAL_LAYOUT) : layoutName_;
+    if (real_)
+    {
+        return realBits_ == 32 ? SINGLE_LAYOUT : REAL_LAYOUT;
+    }
+    return layoutName_;
 }
 
 void Calculator::SetLayoutName(const QString &name)
@@ -762,7 +784,7 @@ QString Calculator::SetField(int high, int low, const QString &text)
     }
     const uint64_t mask = largest << low;
     const uint64_t changed = (shown_ & ~mask) | ((value & largest) << low);
-    SetInput(real_ ? FromStd(progcalc::RealEntryForm(progcalc::DoubleOf(changed)))
+    SetInput(real_ ? FromStd(progcalc::RealEntryForm(progcalc::RealOf(changed, realBits_), realBits_))
                    : FromStd(progcalc::EntryForm(changed, radix_, bits_, isSigned_)));
     return {};
 }
@@ -869,6 +891,11 @@ void Calculator::CycleRadix(int step)
 
 void Calculator::CycleBits()
 {
+    if (real_)
+    {
+        SetBits(realBits_ == 64 ? 32 : 64);
+        return;
+    }
     SetBits(bits_ == 64 ? 8 : bits_ * 2);
 }
 
@@ -883,7 +910,7 @@ void Calculator::ToggleReal()
     else
     {
         integerBits_ = bits_;
-        bits_ = 64;
+        bits_ = realBits_;
         real_ = true;
     }
     ans_ = Convert(ans_);
@@ -898,7 +925,7 @@ QString Calculator::AnsEntryForm() const
 {
     if (const auto *real = std::get_if<double>(&ans_))
     {
-        return FromStd(progcalc::RealEntryForm(*real));
+        return FromStd(progcalc::RealEntryForm(*real, realBits_));
     }
     return FromStd(progcalc::EntryForm(std::get<uint64_t>(ans_), radix_, bits_, isSigned_));
 }
@@ -907,7 +934,7 @@ QString Calculator::CopyText() const
 {
     if (real_)
     {
-        return FromStd(progcalc::FormatDouble(progcalc::DoubleOf(shown_)));
+        return FromStd(progcalc::FormatDouble(progcalc::RealOf(shown_, realBits_), realBits_));
     }
     return FromStd(progcalc::CopyForm(shown_, radix_, bits_, isSigned_));
 }
@@ -935,7 +962,7 @@ uint64_t Calculator::DisplayBits(const progcalc::Value &value) const
 {
     if (real_)
     {
-        return progcalc::DoubleDisplayBits(progcalc::ToReal(value, WordBits(), isSigned_));
+        return progcalc::RealDisplayBits(progcalc::ToReal(value, WordBits(), isSigned_), realBits_);
     }
     return progcalc::ToInteger(value, bits_);
 }
@@ -944,7 +971,7 @@ progcalc::Value Calculator::DisplayValue(uint64_t bits) const
 {
     if (real_)
     {
-        return progcalc::DoubleOf(bits);
+        return progcalc::RealOf(bits, realBits_);
     }
     return bits;
 }
@@ -956,6 +983,7 @@ progcalc::Context Calculator::MakeContext() const
     context.isSigned = isSigned_;
     context.radix = radix_;
     context.real = real_;
+    context.realBits = realBits_;
     context.variables = variables_;
     context.ans = ans_;
     if (pin_)
@@ -1009,7 +1037,7 @@ QString Calculator::BitString() const
 
 QString Calculator::CopyBase(int radix) const
 {
-    const QString text = radix == 0 ? FromStd(progcalc::FormatDouble(progcalc::DoubleOf(shown_)))
+    const QString text = radix == 0 ? FromStd(progcalc::FormatDouble(progcalc::RealOf(shown_, realBits_), realBits_))
                                     : FromStd(progcalc::CopyForm(shown_, radix, bits_, isSigned_));
     QGuiApplication::clipboard()->setText(text);
     return text;
@@ -1027,7 +1055,7 @@ void Calculator::FlipBit(int bit)
         return;
     }
     const uint64_t flipped = shown_ ^ (uint64_t{1} << bit);
-    SetInput(real_ ? FromStd(progcalc::RealEntryForm(progcalc::DoubleOf(flipped)))
+    SetInput(real_ ? FromStd(progcalc::RealEntryForm(progcalc::RealOf(flipped, realBits_), realBits_))
                    : FromStd(progcalc::EntryForm(flipped, radix_, bits_, isSigned_)));
 }
 
@@ -1083,14 +1111,14 @@ void Calculator::ChangeBits(int high, int low, const QString &how)
     {
         // A field is a plain number, in either mode.
         const uint64_t field = progcalc::MaskToWidth(shown_ >> low, width);
-        SetInput(FromStd(progcalc::EntryForm(field, radix_, real_ ? 64 : bits_, real_ ? false : isSigned_)));
+        SetInput(FromStd(progcalc::EntryForm(field, radix_, bits_, real_ ? false : isSigned_)));
         return;
     }
     const uint64_t changed = how == "set"      ? shown_ | mask
                              : how == "clear"  ? shown_ & ~mask
                              : how == "invert" ? shown_ ^ mask
                                                : shown_;
-    SetInput(real_ ? FromStd(progcalc::RealEntryForm(progcalc::DoubleOf(changed)))
+    SetInput(real_ ? FromStd(progcalc::RealEntryForm(progcalc::RealOf(changed, realBits_), realBits_))
                    : FromStd(progcalc::EntryForm(changed, radix_, bits_, isSigned_)));
 }
 
@@ -1124,6 +1152,7 @@ QJsonObject Calculator::SaveState() const
         {"bits", WordBits()},
         {"signed", isSigned_},
         {"real", real_},
+        {"realBits", realBits_},
         {"ans", ValueToJson(ans_)},
         {"hasCommitted", hasCommitted_},
         {"lastExpression", lastExpression_},
@@ -1150,7 +1179,11 @@ void Calculator::RestoreState(const QJsonObject &state)
     }
     isSigned_ = state.value("signed").toBool(isSigned_);
     real_ = state.value("real").toBool(real_);
-    bits_ = real_ ? 64 : integerBits_;
+    if (const int bits = state.value("realBits").toInt(); bits == 32 || bits == 64)
+    {
+        realBits_ = bits;
+    }
+    bits_ = real_ ? realBits_ : integerBits_;
 
     // Values are kept as they were, but read into the mode now, in case the file was edited.
     if (const auto ans = ValueFromJson(state.value("ans")))

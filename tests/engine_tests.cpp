@@ -224,6 +224,46 @@ class EngineTests : public QObject
         }
     }
 
+    void FloatsWorkInSinglePrecision()
+    {
+        const auto evaluate = [](const char *text, int realBits) {
+            Context context;
+            context.real = true;
+            context.realBits = realBits;
+            return std::get<double>(Evaluate(text, context).value);
+        };
+        // Each step is rounded to a float, as float arithmetic does it.
+        QCOMPARE(FormatDouble(evaluate("0.1 + 0.2", 32), 32), std::string("0.3"));
+        QCOMPARE(FormatDouble(evaluate("0.1 + 0.2", 64)), std::string("0.30000000000000004"));
+        QCOMPARE(FormatDouble(evaluate("16777216 + 1", 32), 32), std::string("16777216.0"));
+        QCOMPARE(FormatDouble(evaluate("16777216 + 1", 64)), std::string("16777217.0"));
+        QCOMPARE(FormatDouble(evaluate("1/3", 32), 32), std::string("0.33333334"));
+        QCOMPARE(RealEntryForm(evaluate("1e30 * 1e10", 32), 32), std::string("inf"));
+        QCOMPARE(FormatDouble(evaluate("1e-45", 32), 32), std::string("1e-45"));
+        // Whole numbers written out, as a double's are, and an exponent only where a double has one.
+        QCOMPARE(FormatDouble(1044480.0, 32), std::string("1044480.0"));
+        QCOMPARE(FormatDouble(1e10, 32), std::string("10000000000.0"));
+        QCOMPARE(FormatDouble(evaluate("1234567.5", 32), 32), std::string("1234567.5"));
+        QCOMPARE(FormatDouble(-1048576.0, 32), std::string("-1048576.0"));
+        QCOMPARE(FormatDouble(1e20, 32), std::string("1e+20"));
+
+        // A float's bits, fields and NaN.
+        QCOMPARE(RealDisplayBits(evaluate("0.1", 32), 32), uint64_t{0x3DCCCCCD});
+        QCOMPARE(RealDisplayBits(-1.0, 32), uint64_t{0xBF800000});
+        QCOMPARE(RealDisplayBits(std::nan(""), 32), uint64_t{0x7FC00000});
+        QCOMPARE(RealOf(0x3F800000, 32), 1.0);
+        QCOMPARE(RealOf(0x3FF0000000000000, 64), 1.0);
+        QCOMPARE(RealFields(0x40490FDB, 32), std::string("sign 0  exp +1  mant 0x490FDB"));
+        QCOMPARE(RealFields(0x00000001, 32), std::string("sign 0  exp subnormal  mant 0x1"));
+
+        // A pinned float is read as one.
+        Context context;
+        context.real = true;
+        context.realBits = 32;
+        context.pin = 0x40490FDB;
+        QCOMPARE(FormatDouble(std::get<double>(Evaluate("pin", context).value), 32), std::string("3.1415927"));
+    }
+
     void FieldViewsRead()
     {
         const std::vector<Field> fields = ParseLayout(

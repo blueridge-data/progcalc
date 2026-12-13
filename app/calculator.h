@@ -231,6 +231,9 @@ class Calculator : public QObject
     bool real_ = false;
     // The word size to return to when real mode ends.
     int integerBits_ = 32;
+    // Real mode's size: 64 for doubles, 32 for floats. Kept aside, as the integer word is, while
+    // the other mode is on.
+    int realBits_ = 64;
     progcalc::Variables variables_;
     progcalc::Value ans_ = uint64_t{0};
     bool hasCommitted_ = false;

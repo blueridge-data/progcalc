@@ -26,9 +26,13 @@ struct Context
     int radix = 10;
     // Evaluate in doubles instead of in the integer word.
     bool real = false;
+    // In real mode, 32 to work in floats: each step's result is rounded to the nearest float.
+    // Done in a double and rounded once, +, -, *, / and sqrt give what float arithmetic gives, as
+    // a double has more than twice a float's precision.
+    int realBits = 64;
     Variables variables;
     Value ans = uint64_t{0};
-    // The pinned bits; in real mode, those of a double.
+    // The pinned bits; in real mode, those of a double, or a float's with realBits 32.
     std::optional<uint64_t> pin;
 };
 

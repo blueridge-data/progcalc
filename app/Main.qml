@@ -149,9 +149,13 @@ ApplicationWindow {
             Layout.fillWidth: true
             spacing: 8 * window.textScale
 
+            // The integer word; in float mode, a float or a double.
             SegmentedControl {
-                visible: !calculator.real
-                options: [
+                objectName: "sizes"
+                options: calculator.real ? [
+                    { label: "32", value: 32, hint: "Float (single precision)  ·  Alt+W switches" },
+                    { label: "64", value: 64, hint: "Double  ·  Alt+W switches" }
+                ] : [
                     { label: "8", value: 8, hint: "Byte  ·  Alt+W cycles" },
                     { label: "16", value: 16, hint: "Word  ·  Alt+W cycles" },
                     { label: "32", value: 32, hint: "Dword  ·  Alt+W cycles" },
@@ -171,7 +175,7 @@ ApplicationWindow {
             }
             Text {
                 visible: calculator.real
-                text: "64-bit IEEE 754 double"
+                text: calculator.bits === 32 ? "32-bit IEEE 754 float" : "64-bit IEEE 754 double"
                 font.pixelSize: 12 * window.textScale
                 color: theme.muted
             }
