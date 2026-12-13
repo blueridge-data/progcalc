@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// The word bit by bit, 16 to a row with the highest bits on top, each nibble's hex digit under it
-// and the row's end bit numbers beside it. The fields of the shown layout are tinted apart (in real
+// The word bit by bit, 16 to a row with the highest bits on top, in groups of four, with the
+// row's end bit numbers beside it. The fields of the shown layout are tinted apart (in real
 // mode, the double's sign, exponent and mantissa).
 //
 // Clicking a bit flips it. Dragging across bits, or Shift+clicking, selects a run of them, and
@@ -11,6 +11,41 @@ import QtQuick.Layouts
 // describes the bit under the pointer.
 ColumnLayout {
     id: pad
+
+    // A row's end bit number: set apart from the bits by the UI's own font, not their monospace,
+    // and a rule between it and them.
+    component EdgeNumber: Item {
+        id: edge
+
+        property alias text: number.text
+        // Before the row, rather than after it.
+        property bool leading: false
+
+        width: pad.labelWidth
+        height: pad.cellHeight
+
+        Text {
+            id: number
+
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.right: edge.leading ? rule.left : undefined
+            anchors.left: edge.leading ? undefined : rule.right
+            anchors.leftMargin: 5 * theme.textScale
+            anchors.rightMargin: 5 * theme.textScale
+            font.pixelSize: 10 * theme.textScale
+            color: theme.faint
+        }
+        Rectangle {
+            id: rule
+
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.right: edge.leading ? parent.right : undefined
+            anchors.left: edge.leading ? undefined : parent.left
+            width: 1
+            height: parent.height * 0.6
+            color: theme.border
+        }
+    }
 
     readonly property string bits: calculator.bitString
     readonly property int wordBits: bits.length
@@ -216,15 +251,9 @@ ColumnLayout {
 
                     spacing: 8 * theme.textScale
 
-                    Text {
-                        width: pad.labelWidth - 8 * theme.textScale
-                        height: pad.cellHeight
-                        horizontalAlignment: Text.AlignRight
-                        verticalAlignment: Text.AlignVCenter
+                    EdgeNumber {
                         text: bitRow.highBit
-                        font.family: "monospace"
-                        font.pixelSize: 10 * theme.textScale
-                        color: theme.faint
+                        leading: true
                     }
 
                     Repeater {
@@ -236,9 +265,6 @@ ColumnLayout {
                             required property int index
                             readonly property int highBit: bitRow.highBit - index * 4
                             readonly property string digits: pad.bits.substr(pad.wordBits - 1 - highBit, 4)
-                            readonly property bool hovered: pad.hoveredBit <= highBit && pad.hoveredBit > highBit - 4
-
-                            spacing: 1
 
                             Row {
                                 spacing: 2
@@ -296,29 +322,11 @@ ColumnLayout {
                                     }
                                 }
                             }
-                            // The nibble's hex digit.
-                            Text {
-                                width: parent.width
-                                horizontalAlignment: Text.AlignHCenter
-                                text: parseInt(nibble.digits, 2).toString(16).toUpperCase()
-                                font.family: "monospace"
-                                font.pixelSize: 11 * theme.textScale
-                                font.bold: nibble.hovered
-                                color: nibble.hovered ? theme.accent
-                                     : nibble.highBit > pad.highestSetBit && !pad.hasFields ? theme.faint
-                                     : theme.muted
-                            }
                         }
                     }
 
-                    Text {
-                        width: pad.labelWidth - 8 * theme.textScale
-                        height: pad.cellHeight
-                        verticalAlignment: Text.AlignVCenter
+                    EdgeNumber {
                         text: bitRow.highBit - pad.rowBits + 1
-                        font.family: "monospace"
-                        font.pixelSize: 10 * theme.textScale
-                        color: theme.faint
                     }
                 }
             }
