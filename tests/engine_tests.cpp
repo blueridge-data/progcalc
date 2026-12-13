@@ -1,6 +1,7 @@
 #include "error.h"
 #include "evaluator.h"
 #include "format.h"
+#include "tokenizer.h"
 #include "word.h"
 
 #include <QtTest>
@@ -77,6 +78,58 @@ class EngineTests : public QObject
         QCOMPARE(evaluation.assignedName.value_or(""), std::string("total"));
         QCOMPARE(evaluation.value, quint64{5});
         QVERIFY(!Evaluate("2 + 3", Context{}).assignedName);
+    }
+
+    // Every base switch generated from the Emacs progcalc.el by bin/reference. The one known
+    // difference: Emacs integers have no size limit, so it rewrites literals wider than 64 bits;
+    // the engine leaves such an entry as it is.
+    void MatchesEmacsConversions()
+    {
+        std::ifstream file(CONVERSION_FILE);
+        QVERIFY2(file, "tests/reference/conversion.tsv is missing: run bin/reference");
+
+        int lines = 0;
+        int mismatches = 0;
+        std::string line;
+        while (std::getline(file, line))
+        {
+            std::istringstream fields(line);
+            std::string from, to, entry, expected;
+            std::getline(fields, from, '\t');
+            std::getline(fields, to, '\t');
+            std::getline(fields, entry, '\t');
+            std::getline(fields, expected);
+
+            bool tooWide = false;
+            try
+            {
+                for (const Token &token : Tokenize(entry, std::stoi(from)))
+                {
+                    tooWide = tooWide || token.exceeds64Bits;
+                }
+            }
+            catch (const Error &)
+            {
+            }
+
+            const std::optional<std::string> converted = ConvertEntry(entry, std::stoi(from), std::stoi(to));
+            const std::string got = converted.value_or("nil");
+            const std::string want = tooWide ? "nil" : expected;
+
+            ++lines;
+            if (got != want)
+            {
+                ++mismatches;
+                if (mismatches <= 40)
+                {
+                    qWarning().noquote() << QString::fromStdString(from + " -> " + to + "  " + entry + "  want " +
+                                                                   want + "  got " + got);
+                }
+            }
+        }
+
+        QVERIFY(lines > 0);
+        QCOMPARE(mismatches, 0);
     }
 
     // Every result generated from the Emacs progcalc.el by bin/reference, compared in one pass so

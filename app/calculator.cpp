@@ -52,6 +52,17 @@ void Calculator::SetRadix(int radix)
     {
         return;
     }
+    // The numbers already typed keep their values: they are rewritten in the new base. An entry
+    // that can't be read stays as it is, to be read in the new base.
+    if (const auto converted = progcalc::ConvertEntry(input_.toStdString(), radix_, radix))
+    {
+        const QString text = FromStd(*converted);
+        if (text != input_)
+        {
+            input_ = text;
+            emit InputChanged();
+        }
+    }
     radix_ = radix;
     emit ModeChanged();
     Update();

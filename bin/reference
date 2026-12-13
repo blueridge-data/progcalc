@@ -1,14 +1,19 @@
 #!/bin/bash
-# Regenerates tests/reference/integer.tsv from the Emacs progcalc.el, in the Arch container:
-# bin/reference [path/to/progcalc.el]
+# Regenerates the reference results in tests/reference from the Emacs progcalc.el, in the Arch
+# container: bin/reference [path/to/progcalc.el]
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 ELISP=$(realpath "${1:-$HOME/.config/emacs/lisp/progcalc.el}")
 
 docker build -q -t progcalc-arch -f "$ROOT/docker/arch.Dockerfile" "$ROOT/docker" >/dev/null
-docker run --rm -u "$(id -u):$(id -g)" -v "$ROOT:/src:ro" -v "$ELISP:/elisp/progcalc.el:ro" -w /src progcalc-arch \
-  emacs --batch -l tests/reference/generate.el /elisp/progcalc.el tests/reference/expressions.txt \
-  >"$ROOT/tests/reference/integer.tsv"
 
-echo "$(wc -l <"$ROOT/tests/reference/integer.tsv") results in tests/reference/integer.tsv"
+generate() {
+  docker run --rm -u "$(id -u):$(id -g)" -v "$ROOT:/src:ro" -v "$ELISP:/elisp/progcalc.el:ro" -w /src progcalc-arch \
+    emacs --batch -l tests/reference/generate.el /elisp/progcalc.el tests/reference/expressions.txt "$1" \
+    >"$ROOT/tests/reference/$2"
+  echo "$(wc -l <"$ROOT/tests/reference/$2") results in tests/reference/$2"
+}
+
+generate eval integer.tsv
+generate convert conversion.tsv

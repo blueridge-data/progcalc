@@ -1,6 +1,10 @@
 #include "format.h"
 
+#include "error.h"
+#include "tokenizer.h"
 #include "word.h"
+
+#include <vector>
 
 namespace progcalc
 {
@@ -115,6 +119,72 @@ std::string EntryForm(uint64_t value, int radix, int bits, bool isSigned)
         return SignedDecimal(value, bits);
     }
     return Digits(value, radix);
+}
+
+} // namespace progcalc
+
+namespace progcalc
+{
+
+std::optional<std::string> ConvertEntry(std::string_view entry, int from, int to)
+{
+    std::vector<Token> tokens;
+    try
+    {
+        tokens = Tokenize(entry, from);
+    }
+    catch (const Error &)
+    {
+        return std::nullopt;
+    }
+
+    // What came before each token: its kind, with operators read as unary marked apart.
+    enum class Previous
+    {
+        None,
+        Integer,
+        Float,
+        Name,
+        Operator,
+        Unary,
+    };
+
+    std::string out;
+    Previous previous = Previous::None;
+    std::string previousText;
+    for (const Token &token : tokens)
+    {
+        if (token.kind == TokenKind::Integer && token.exceeds64Bits)
+        {
+            return std::nullopt;
+        }
+        const std::string text = token.kind == TokenKind::Integer ? Digits(token.integer, to) : token.text;
+
+        const bool isUnary = (text == "-" || text == "+" || text == "~" || text == "!") &&
+                             (previous == Previous::None || (previous == Previous::Operator && previousText != ")"));
+        const bool tight = previous == Previous::None || previous == Previous::Unary || previousText == "(" ||
+                           text == ")" || text == "," || (text == "(" && previous == Previous::Name);
+
+        out += (tight ? "" : " ") + text;
+
+        switch (token.kind)
+        {
+        case TokenKind::Integer:
+            previous = Previous::Integer;
+            break;
+        case TokenKind::Float:
+            previous = Previous::Float;
+            break;
+        case TokenKind::Name:
+            previous = Previous::Name;
+            break;
+        case TokenKind::Operator:
+            previous = isUnary ? Previous::Unary : Previous::Operator;
+            break;
+        }
+        previousText = text;
+    }
+    return out;
 }
 
 } // namespace progcalc

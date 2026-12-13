@@ -146,6 +146,23 @@ class AppTests : public QObject
         QCOMPARE(calculator.Result(), QString("-128"));
     }
 
+    void SwitchingBaseRewritesTheTypedNumbers()
+    {
+        Calculator calculator;
+        calculator.SetInput("255 + 0x10");
+        calculator.SetRadix(16);
+        QCOMPARE(calculator.Input(), QString("FF + 10"));
+        QCOMPARE(calculator.Result(), QString("0x10F"));
+
+        calculator.SetRadix(2);
+        QCOMPARE(calculator.Input(), QString("11111111 + 10000"));
+
+        // An entry that can't be read stays as it is.
+        calculator.SetInput("1 $ 2");
+        calculator.SetRadix(10);
+        QCOMPARE(calculator.Input(), QString("1 $ 2"));
+    }
+
     void ModesCycle()
     {
         Calculator calculator;
