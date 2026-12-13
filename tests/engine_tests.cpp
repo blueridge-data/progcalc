@@ -1,6 +1,7 @@
 #include "error.h"
 #include "evaluator.h"
 #include "format.h"
+#include "layout.h"
 #include "tokenizer.h"
 #include "word.h"
 
@@ -176,6 +177,59 @@ class EngineTests : public QObject
         QCOMPARE(ToInteger(Value{std::nan("")}, 32), quint64{0});
         QCOMPARE(ToReal(Value{uint64_t{0xFF}}, 8, true), -1.0);
         QCOMPARE(ToReal(Value{uint64_t{0xFF}}, 8, false), 255.0);
+    }
+
+    void LayoutsReadTheirFields()
+    {
+        const std::vector<Field> fields = ParseLayout("  EN[0], MODE[1:3]\tCOUNT_2[15:8] ");
+        QCOMPARE(fields.size(), size_t{3});
+        QCOMPARE(QString::fromStdString(fields[1].name), QString("MODE"));
+        // [lo:hi] reads as [hi:lo].
+        QCOMPARE(fields[1].high, 3);
+        QCOMPARE(fields[1].low, 1);
+        QCOMPARE(fields[0].high, 0);
+        QCOMPARE(fields[2].low, 8);
+        QCOMPARE(ParseLayout("TOP[63]")[0].high, 63);
+    }
+
+    void LayoutsRejectWhatTheyCantRead_data()
+    {
+        QTest::addColumn<QString>("spec");
+        QTest::addColumn<QString>("message");
+        QTest::newRow("empty") << "  " << "No fields yet";
+        QTest::newRow("junk") << "EN[0] oops" << "Can't read 'oops'";
+        QTest::newRow("no name") << "[3]" << "Can't read '[3]'";
+        QTest::newRow("unclosed") << "MODE[3:1" << "Can't read 'MODE[3:1'";
+        QTest::newRow("trailing") << "MODE[3:1]x" << "Can't read 'MODE[3:1]x'";
+        QTest::newRow("no low") << "MODE[3:]" << "Can't read 'MODE[3:]'";
+        QTest::newRow("past 63") << "A[64]" << "Bit 64 in 'A[64]' is past bit 63";
+        QTest::newRow("long") << "A[0063]" << "Bit 0063 in 'A[0063]' is past bit 63";
+        QTest::newRow("overlap") << "A[3:0] B[7:3]" << "'B[7:3]' overlaps A";
+        QTest::newRow("inside") << "A[7:0] B[4]" << "'B[4]' overlaps A";
+        QTest::newRow("twice") << "A[0] A[1]" << "Two fields are called 'A'";
+    }
+
+    void LayoutsRejectWhatTheyCantRead()
+    {
+        QFETCH(QString, spec);
+        QFETCH(QString, message);
+        try
+        {
+            ParseLayout(spec.toStdString());
+            QFAIL("read without an error");
+        }
+        catch (const Error &error)
+        {
+            QVERIFY2(QString(error.what()).startsWith(message), error.what());
+        }
+    }
+
+    void BuiltInLayoutsRead()
+    {
+        for (const Layout &layout : BuiltInLayouts())
+        {
+            QVERIFY2(!ParseLayout(layout.spec).empty(), layout.name.c_str());
+        }
     }
 
   private:

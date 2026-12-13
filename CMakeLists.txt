@@ -18,6 +18,7 @@ add_library(progcalc_engine STATIC
     engine/evaluator.cpp
     engine/format.cpp
     engine/ieee754.cpp
+    engine/layout.cpp
     engine/parser.cpp
     engine/tokenizer.cpp
     engine/word.cpp
@@ -35,6 +36,7 @@ set(PROGCALC_QML
     app/Keypad.qml
     app/HistoryList.qml
     app/VariableList.qml
+    app/FieldList.qml
     app/Pill.qml
     app/SegmentedControl.qml
     app/ShortcutsOverlay.qml

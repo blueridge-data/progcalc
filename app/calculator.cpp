@@ -19,6 +19,9 @@ namespace
 
 constexpr int RADIXES[] = {16, 10, 8, 2};
 
+// The layout real mode shows its double with.
+constexpr const char *REAL_LAYOUT = "IEEE double";
+
 QString FromStd(const std::string &text)
 {
     return QString::fromStdString(text);
@@ -427,6 +430,254 @@ void Calculator::ClearHistory()
     emit StateChanged();
 }
 
+const progcalc::Layout *Calculator::FindLayout(const QString &name) const
+{
+    const std::string wanted = name.toStdString();
+    for (const auto *layouts : {&progcalc::BuiltInLayouts(), &savedLayouts_})
+    {
+        for (const progcalc::Layout &layout : *layouts)
+        {
+            if (layout.name == wanted)
+            {
+                return &layout;
+            }
+        }
+    }
+    return nullptr;
+}
+
+std::vector<progcalc::Field> Calculator::ShownFields() const
+{
+    const progcalc::Layout *layout = FindLayout(LayoutName());
+    if (layout == nullptr)
+    {
+        return {};
+    }
+    std::vector<progcalc::Field> fields;
+    try
+    {
+        fields = progcalc::ParseLayout(layout->spec);
+    }
+    catch (const progcalc::Error &)
+    {
+        // Saved layouts are checked before they are kept, so this is never expected.
+        return {};
+    }
+    // Top first, as the bit pad reads, so that neighbouring fields take turns with the colors.
+    std::sort(fields.begin(), fields.end(),
+              [](const progcalc::Field &a, const progcalc::Field &b) { return a.high > b.high; });
+    // A field above the word isn't there; one across its top is cut to it.
+    fields.erase(std::remove_if(fields.begin(), fields.end(),
+                                [this](const progcalc::Field &field) { return field.low >= bits_; }),
+                 fields.end());
+    return fields;
+}
+
+QVariantList Calculator::LayoutList() const
+{
+    QVariantList list;
+    for (const auto *layouts : {&progcalc::BuiltInLayouts(), &savedLayouts_})
+    {
+        for (const progcalc::Layout &layout : *layouts)
+        {
+            list.append(QVariantMap{{"name", FromStd(layout.name)},
+                                    {"spec", FromStd(layout.spec)},
+                                    {"builtIn", layouts == &progcalc::BuiltInLayouts()}});
+        }
+    }
+    return list;
+}
+
+QString Calculator::LayoutName() const
+{
+    return real_ ? QString(REAL_LAYOUT) : layoutName_;
+}
+
+void Calculator::SetLayoutName(const QString &name)
+{
+    const QString picked = FindLayout(name) != nullptr ? name : QString();
+    if (picked == layoutName_)
+    {
+        return;
+    }
+    layoutName_ = picked;
+    emit LayoutsChanged();
+    emit DisplayChanged();
+    emit StateChanged();
+}
+
+QVariantList Calculator::FieldList() const
+{
+    QVariantList list;
+    const std::vector<progcalc::Field> fields = ShownFields();
+    for (size_t i = 0; i < fields.size(); ++i)
+    {
+        const progcalc::Field &field = fields[i];
+        const int high = std::min(field.high, bits_ - 1);
+        const int width = high - field.low + 1;
+        const uint64_t value = progcalc::MaskToWidth(shown_ >> field.low, width);
+        list.append(QVariantMap{
+            {"name", FromStd(field.name)},
+            {"high", high},
+            {"low", field.low},
+            {"width", width},
+            {"clipped", high != field.high},
+            {"color", static_cast<int>(i % 4)},
+            {"value", FromStd(progcalc::CopyForm(value, radix_, width, false))},
+            {"dec", FromStd(progcalc::DecPanel(value, width, false))},
+        });
+    }
+    return list;
+}
+
+QVariantList Calculator::BitFields() const
+{
+    QVariantList owners;
+    for (int bit = 0; bit < bits_; ++bit)
+    {
+        owners.append(-1);
+    }
+    const std::vector<progcalc::Field> fields = ShownFields();
+    for (size_t i = 0; i < fields.size(); ++i)
+    {
+        for (int bit = fields[i].low; bit <= std::min(fields[i].high, bits_ - 1); ++bit)
+        {
+            owners[bit] = static_cast<int>(i);
+        }
+    }
+    return owners;
+}
+
+QVariantMap Calculator::CheckLayout(const QString &name, const QString &spec, const QString &original) const
+{
+    const QString trimmed = name.trimmed();
+    QString nameError;
+    if (trimmed.isEmpty())
+    {
+        nameError = "Give it a name";
+    }
+    else if (const progcalc::Layout *same = FindLayout(trimmed); same != nullptr && trimmed != original)
+    {
+        const auto &builtIns = progcalc::BuiltInLayouts();
+        const bool builtIn = same >= builtIns.data() && same < builtIns.data() + builtIns.size();
+        nameError = builtIn ? "'" + trimmed + "' is built in; pick another name"
+                            : "There is already a layout called '" + trimmed + "'";
+    }
+
+    QString specError;
+    QVariantList fields;
+    try
+    {
+        std::vector<progcalc::Field> parsed = progcalc::ParseLayout(spec.toStdString());
+        std::sort(parsed.begin(), parsed.end(),
+                  [](const progcalc::Field &a, const progcalc::Field &b) { return a.high > b.high; });
+        for (size_t i = 0; i < parsed.size(); ++i)
+        {
+            fields.append(QVariantMap{{"name", FromStd(parsed[i].name)},
+                                      {"high", parsed[i].high},
+                                      {"low", parsed[i].low},
+                                      {"color", static_cast<int>(i % 4)}});
+        }
+    }
+    catch (const progcalc::Error &error)
+    {
+        specError = FromStd(error.what());
+    }
+    return {{"nameError", nameError}, {"specError", specError}, {"fields", fields}};
+}
+
+QString Calculator::SaveLayout(const QString &name, const QString &spec, const QString &original)
+{
+    const QVariantMap check = CheckLayout(name, spec, original);
+    for (const char *error : {"nameError", "specError"})
+    {
+        if (!check.value(error).toString().isEmpty())
+        {
+            return check.value(error).toString();
+        }
+    }
+    // Kept as typed, apart from the ends, so that it reads back as it was written.
+    progcalc::Layout layout{name.trimmed().toStdString(), spec.simplified().toStdString()};
+    const auto existing =
+        std::find_if(savedLayouts_.begin(), savedLayouts_.end(), [&original](const progcalc::Layout &saved) {
+            return !original.isEmpty() && saved.name == original.toStdString();
+        });
+    if (existing != savedLayouts_.end())
+    {
+        *existing = layout;
+    }
+    else
+    {
+        savedLayouts_.push_back(layout);
+    }
+    layoutName_ = name.trimmed();
+    emit LayoutsChanged();
+    emit DisplayChanged();
+    emit StateChanged();
+    return {};
+}
+
+void Calculator::DeleteLayout(const QString &name)
+{
+    const auto found = std::find_if(savedLayouts_.begin(), savedLayouts_.end(), [&name](const progcalc::Layout &saved) {
+        return saved.name == name.toStdString();
+    });
+    if (found == savedLayouts_.end())
+    {
+        return;
+    }
+    savedLayouts_.erase(found);
+    if (layoutName_ == name)
+    {
+        layoutName_.clear();
+    }
+    emit LayoutsChanged();
+    emit DisplayChanged();
+    emit StateChanged();
+}
+
+QString Calculator::SetField(int high, int low, const QString &text)
+{
+    if (low < 0 || high < low || high >= bits_)
+    {
+        return "Those bits aren't in the word";
+    }
+    if (text.trimmed().isEmpty())
+    {
+        return "Type a value";
+    }
+    // Read in the whole 64-bit word, so that a value too wide for the run can be told apart.
+    progcalc::Context context = MakeContext();
+    context.bits = 64;
+    context.isSigned = false;
+    context.real = false;
+    uint64_t value = 0;
+    try
+    {
+        value = progcalc::ToInteger(progcalc::Evaluate(text.toStdString(), context).value, 64);
+    }
+    catch (const progcalc::Error &error)
+    {
+        return FromStd(error.what());
+    }
+
+    const int width = high - low + 1;
+    const uint64_t largest = progcalc::MaskToWidth(~uint64_t{0}, width);
+    const auto asSigned = static_cast<int64_t>(value);
+    // As a negative number, it fits in the run's two's complement if its top bit is a sign bit.
+    const bool fitsNegative = asSigned < 0 && width < 64 && asSigned >= -(int64_t{1} << (width - 1));
+    if (value > largest && !fitsNegative)
+    {
+        return "'" + text.trimmed() + "' doesn't fit in " + QString::number(width) + " bits: the most is " +
+               FromStd(progcalc::CopyForm(largest, radix_, width, false));
+    }
+    const uint64_t mask = largest << low;
+    const uint64_t changed = (shown_ & ~mask) | ((value & largest) << low);
+    SetInput(real_ ? FromStd(progcalc::RealEntryForm(progcalc::DoubleOf(changed)))
+                   : FromStd(progcalc::EntryForm(changed, radix_, bits_, isSigned_)));
+    return {};
+}
+
 void Calculator::CycleRadix(int step)
 {
     int index = 0;
@@ -462,6 +713,8 @@ void Calculator::ToggleReal()
     ans_ = Convert(ans_);
     shown_ = DisplayBits(shown);
     emit ModeChanged();
+    // The layout shown changes with the mode.
+    emit LayoutsChanged();
     Update();
 }
 
@@ -672,6 +925,11 @@ QJsonObject Calculator::SaveState() const
         history.append(
             QJsonObject{{"expression", entry.expression}, {"radix", entry.radix}, {"value", ValueToJson(entry.value)}});
     }
+    QJsonArray layouts;
+    for (const progcalc::Layout &layout : savedLayouts_)
+    {
+        layouts.append(QJsonObject{{"name", FromStd(layout.name)}, {"spec", FromStd(layout.spec)}});
+    }
     return {
         {"version", STATE_VERSION},
         {"radix", radix_},
@@ -684,6 +942,8 @@ QJsonObject Calculator::SaveState() const
         {"lastExpression", lastExpression_},
         {"variables", variables},
         {"history", history},
+        {"layout", layoutName_},
+        {"layouts", layouts},
     };
 }
 
@@ -737,7 +997,23 @@ void Calculator::RestoreState(const QJsonObject &state)
         history_.removeFirst();
     }
     historyIndex_ = -1;
+    // Each layout is checked as if it were being saved again, so that a damaged one, or one
+    // whose name a built-in layout has since taken, is left out.
+    savedLayouts_.clear();
+    for (const QJsonValue &json : state.value("layouts").toArray())
+    {
+        const QString name = json.toObject().value("name").toString();
+        const QString spec = json.toObject().value("spec").toString();
+        const QVariantMap check = CheckLayout(name, spec, QString());
+        if (check.value("nameError").toString().isEmpty() && check.value("specError").toString().isEmpty())
+        {
+            savedLayouts_.push_back({name.trimmed().toStdString(), spec.simplified().toStdString()});
+        }
+    }
+    const QString layout = state.value("layout").toString();
+    layoutName_ = FindLayout(layout) != nullptr ? layout : QString();
 
     emit ModeChanged();
+    emit LayoutsChanged();
     Update();
 }

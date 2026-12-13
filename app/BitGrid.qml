@@ -3,8 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 // The word bit by bit, 16 to a row with the highest bits on top, each nibble's hex digit under it
-// and the row's end bit numbers beside it. In real mode the double's sign, exponent and mantissa
-// bits are tinted apart.
+// and the row's end bit numbers beside it. The fields of the shown layout are tinted apart (in real
+// mode, the double's sign, exponent and mantissa).
 //
 // Clicking a bit flips it. Dragging across bits, or Shift+clicking, selects a run of them, and
 // the line underneath reads the run as a number and offers to change it. Without a selection it
@@ -13,7 +13,6 @@ ColumnLayout {
     id: pad
 
     readonly property string bits: calculator.bitString
-    readonly property bool real: calculator.real
     readonly property int wordBits: bits.length
     readonly property int rowBits: Math.min(16, wordBits)
     readonly property int firstSet: bits.indexOf("1")
@@ -31,6 +30,15 @@ ColumnLayout {
     property int anchorBit: -1
     // Every cell, to find the one under the pointer while dragging across them.
     property var cells: []
+
+    readonly property var fields: calculator.fields
+    readonly property var bitFields: calculator.bitFields
+    readonly property bool hasFields: fields.length > 0
+    // Taken in turn by the fields, top first; the Fields panel's swatches use them too.
+    readonly property var fieldTints: [theme.blue, theme.yellow, theme.green, theme.magenta]
+    // A run of bits shown more strongly, while its field is hovered in the Fields panel.
+    property int highlightHigh: -1
+    property int highlightLow: -1
 
     // What the details line reads. Naming bits ties it to the value, so it follows every change.
     readonly property var details: bits.length === 0 ? ({})
@@ -57,13 +65,32 @@ ColumnLayout {
         return -1;
     }
 
-    function fieldName(bit) {
-        return bit === 63 ? "sign" : bit >= 52 ? "exponent" : "mantissa";
+    // The field a bit is in, or null.
+    function fieldOf(bit) {
+        // The two lists change together, but their bindings update one after the other.
+        const index = bitFields[bit];
+        return index === undefined || index < 0 ? null : fields[index] ?? null;
     }
 
-    function fieldColor(bit) {
-        const tint = bit === 63 ? theme.red : bit >= 52 ? theme.yellow : theme.blue;
-        return Qt.rgba(tint.r, tint.g, tint.b, 0.16);
+    function fieldColor(field, strength) {
+        const tint = fieldTints[field.color % fieldTints.length];
+        return Qt.rgba(tint.r, tint.g, tint.b, strength);
+    }
+
+    // How the details name a field: its name, its bits if more than one, and its value.
+    function fieldText(field) {
+        return !field ? "" : field.name + (field.width > 1 ? " [" + field.high + ":" + field.low + "] = "
+                                                                     + field.value : "");
+    }
+
+    // The field whose details are longest, to keep room for.
+    function longestField() {
+        let longest = null;
+        for (const field of fields) {
+            if (longest === null || fieldText(field).length > fieldText(longest).length)
+                longest = field;
+        }
+        return longest;
     }
 
     spacing: 8 * theme.textScale
@@ -79,15 +106,15 @@ ColumnLayout {
              + (strong ? theme.accent : theme.foreground) + (strong ? "; font-weight:bold" : "") + "'>" + value + "</a>";
     }
 
-    // The details of one bit, from BitRange(bit, bit).
-    function bitText(bit, range) {
+    // The details of one bit, from BitRange(bit, bit), naming field (by default, the bit's own).
+    function bitText(bit, range, field) {
         return line([
             datum("bit", String(bit), true),
             datum("is", bits.charAt(wordBits - 1 - bit)),
             datum("weight", range.weightHex),
             datum("=", range.weightDec),
             datum("byte " + (range.byte ?? ""), range.byteValue),
-            datum("field", real ? fieldName(bit) : "")
+            datum("field", fieldText(field === undefined ? fieldOf(bit) : field))
         ]);
     }
 
@@ -225,16 +252,20 @@ ColumnLayout {
                                         readonly property bool set: nibble.digits.charAt(index) === "1"
                                         readonly property bool selected: pad.hasSelection && bit <= pad.selectionHigh
                                                                          && bit >= pad.selectionLow
+                                        readonly property var field: pad.fieldOf(bit)
+                                        readonly property bool highlighted: bit <= pad.highlightHigh
+                                                                            && bit >= pad.highlightLow
 
                                         width: pad.cellWidth
                                         height: pad.cellHeight
                                         radius: Math.min(3, theme.radius)
                                         color: selected ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.42)
-                                             : pad.real ? pad.fieldColor(bit)
+                                             : field !== null ? pad.fieldColor(field, highlighted ? 0.45 : 0.16)
                                              : set ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.2)
                                              : "transparent"
-                                        border.width: pad.hoveredBit === bit ? 1 : 0
-                                        border.color: theme.accent
+                                        border.width: pad.hoveredBit === bit || highlighted ? 1 : 0
+                                        border.color: highlighted && field !== null ? pad.fieldTints[field.color % 4]
+                                                                                    : theme.accent
 
                                         Component.onCompleted: pad.cells.push(cell)
                                         Component.onDestruction: {
@@ -250,8 +281,8 @@ ColumnLayout {
                                             font.pixelSize: 14 * theme.textScale
                                             font.bold: cell.set
                                             color: cell.selected ? theme.foreground
-                                                 : cell.set ? (pad.real ? theme.foreground : theme.accent)
-                                                 : cell.bit > pad.highestSetBit && !pad.real ? theme.faint
+                                                 : cell.set ? (cell.field !== null ? theme.foreground : theme.accent)
+                                                 : cell.bit > pad.highestSetBit && !pad.hasFields ? theme.faint
                                                  : theme.muted
                                         }
                                     }
@@ -266,7 +297,7 @@ ColumnLayout {
                                 font.pixelSize: 11 * theme.textScale
                                 font.bold: nibble.hovered
                                 color: nibble.hovered ? theme.accent
-                                     : nibble.highBit > pad.highestSetBit && !pad.real ? theme.faint
+                                     : nibble.highBit > pad.highestSetBit && !pad.hasFields ? theme.faint
                                      : theme.muted
                             }
                         }
@@ -285,9 +316,10 @@ ColumnLayout {
             }
         }
 
-        // Never seen: the details of the word's top bit, which has the longest weight, laid out
-        // at the details' width, to measure the room any bit's details need. Rich text's line
-        // height depends on the fonts in it, so only the real text measures it right. It is kept
+        // Never seen: the details of the word's top bit, which has the longest weight, with the
+        // longest field's, laid out at the details' width, to measure the room any bit's details
+        // need. Rich text's line height depends on the fonts in it, so only the real text
+        // measures it right. It is kept
         // visible but transparent, outside any layout, since text that isn't shown isn't laid out
         // the same way, and disabled, so it takes no pointer.
         Details {
@@ -297,7 +329,7 @@ ColumnLayout {
             width: pad.width
             opacity: 0
             enabled: false
-            text: pad.bitText(pad.wordBits - 1, calculator.BitRange(pad.wordBits - 1, pad.wordBits - 1))
+            text: pad.bitText(pad.wordBits - 1, calculator.BitRange(pad.wordBits - 1, pad.wordBits - 1), pad.longestField())
         }
 
         // One handler for the whole pad, so a drag can run from one bit across the others.

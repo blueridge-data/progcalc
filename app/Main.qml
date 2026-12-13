@@ -125,6 +125,10 @@ ApplicationWindow {
         onActivated: window.panel = 2
     }
     Shortcut {
+        sequence: "Ctrl+4"
+        onActivated: window.panel = 3
+    }
+    Shortcut {
         sequences: ["F1", "Ctrl+?", "Ctrl+/"]
         onActivated: shortcuts.open()
     }
@@ -420,12 +424,14 @@ ApplicationWindow {
         }
 
         BitGrid {
+            id: bitPad
+
             objectName: "bitPad"
             Layout.fillWidth: true
             Layout.fillHeight: false
         }
 
-        // The keys, the history or the variables, in the same place.
+        // The keys, the history, the variables or the layout's fields, in the same place.
         SegmentedControl {
             Layout.alignment: Qt.AlignHCenter
             Layout.topMargin: 2 * window.textScale
@@ -435,7 +441,8 @@ ApplicationWindow {
                   value: 1, hint: "Ctrl+2" },
                 // Not counting ans, which is always there.
                 { label: "Variables" + (calculator.variables.length > 1 ? "  " + (calculator.variables.length - 1) : ""),
-                  value: 2, hint: "Ctrl+3" }
+                  value: 2, hint: "Ctrl+3" },
+                { label: "Fields", value: 3, hint: "Bit-field layouts  ·  Ctrl+4" }
             ]
             current: window.panel
             onChosen: value => {
@@ -472,6 +479,16 @@ ApplicationWindow {
                     window.insert(text);
                     entry.forceActiveFocus();
                 }
+            }
+            FieldList {
+                objectName: "fieldList"
+                tints: bitPad.fieldTints
+                onHighlighted: (high, low) => {
+                    bitPad.highlightHigh = high;
+                    bitPad.highlightLow = low;
+                }
+                onSelected: (high, low) => bitPad.select(high, low)
+                onFinished: entry.forceActiveFocus()
             }
         }
     }

@@ -17,6 +17,29 @@
 // The QML module is built into a static library, so its plugin has to be registered by hand.
 Q_IMPORT_QML_PLUGIN(ProgcalcPlugin)
 
+namespace
+{
+
+// An item by objectName, searched for through the items it shows: a view's delegates are its
+// children there but not as QObjects, where findChild looks.
+QQuickItem *FindItem(QQuickItem *item, const QString &name)
+{
+    if (item->objectName() == name)
+    {
+        return item;
+    }
+    for (QQuickItem *child : item->childItems())
+    {
+        if (QQuickItem *found = FindItem(child, name))
+        {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
+} // namespace
+
 class AppTests : public QObject
 {
     Q_OBJECT
@@ -161,12 +184,38 @@ class AppTests : public QObject
         root->findChild<QObject *>("clearHistory")->setProperty("confirming", false);
         root->setProperty("panel", 2);
         save("variables");
+
+        // The fields of a layout, an empty one, and one being written.
+        calculator.SetBits(32);
+        root->setProperty("panel", 3);
+        save("fields-empty");
+        calculator.SetLayoutName("x86 EFLAGS");
+        calculator.SetInput("0x3246");
+        save("fields-eflags");
+        bitPad->setProperty("highlightHigh", 13);
+        bitPad->setProperty("highlightLow", 12);
+        save("fields-highlight");
+        bitPad->setProperty("highlightHigh", -1);
+        bitPad->setProperty("highlightLow", -1);
+        QObject *fieldList = root->findChild<QObject *>("fieldList");
+        QVERIFY(fieldList);
+        QMetaObject::invokeMethod(fieldList, "write", Q_ARG(QVariant, "UART control"),
+                                  Q_ARG(QVariant, "EN[0] MODE[3:1] DIV[15:8]"), Q_ARG(QVariant, ""));
+        save("fields-writing");
+        QMetaObject::invokeMethod(fieldList, "write", Q_ARG(QVariant, "UART control"),
+                                  Q_ARG(QVariant, "EN[0] MODE[3:1] DIV[15:3]"), Q_ARG(QVariant, ""));
+        save("fields-writing-error");
+        QMetaObject::invokeMethod(fieldList, "stopWriting");
+        calculator.SetInput("");
         root->setProperty("panel", 0);
 
         calculator.SetRadix(10);
         calculator.ToggleReal();
         calculator.SetInput("(1/255)*45");
         save("real");
+        root->setProperty("panel", 3);
+        save("fields-real");
+        root->setProperty("panel", 0);
 
         QMetaObject::invokeMethod(engine.rootObjects().value(0)->findChild<QObject *>("shortcuts"), "open");
         // Past the overlay's opening animation.
@@ -228,6 +277,225 @@ class AppTests : public QObject
         }
         // And the panels stay inside the window.
         QVERIFY(panels->mapToScene(QPointF(0, panels->height())).y() <= window->height());
+
+        // A layout's fields are named in the details too, IOPL's with its bits and value, the
+        // longest of x86 EFLAGS'; hovering any of them still moves nothing.
+        calculator.SetLayoutName("x86 EFLAGS");
+        for (int bits : {32, 64})
+        {
+            calculator.SetBits(bits);
+            calculator.SetInput("-1");
+            pad->setProperty("hoveredBit", -1);
+            QTest::qWait(50);
+            const qreal fieldsTop = panelsTop();
+            for (int hovered : {0, 12, 13, 21, bits - 1, -1})
+            {
+                pad->setProperty("hoveredBit", hovered);
+                QTest::qWait(30);
+                QCOMPARE(panelsTop(), fieldsTop);
+            }
+        }
+    }
+
+    // Writing a layout and typing a field's value, with the keyboard, as someone would.
+    void FieldsPanelWritesLayoutsAndTakesValues()
+    {
+        QTemporaryDir themeDirectory;
+        Theme theme(nullptr, themeDirectory.path(), {}, {}, false);
+        Calculator calculator;
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("calculator", &calculator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.load(QUrl("qrc:/Progcalc/Main.qml"));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        calculator.SetRadix(16);
+        calculator.SetInput("0xF0F");
+        window->setProperty("panel", 3);
+        QTest::qWait(50);
+
+        // keyClicks takes only widgets.
+        const auto type = [window](const char *text) {
+            for (const char *c = text; *c != '\0'; ++c)
+            {
+                QTest::keyClick(window, *c);
+            }
+        };
+        QObject *fieldList = window->findChild<QObject *>("fieldList");
+        QVERIFY(fieldList);
+        QMetaObject::invokeMethod(fieldList, "write", Q_ARG(QVariant, ""), Q_ARG(QVariant, ""), Q_ARG(QVariant, ""));
+        QTest::qWait(20);
+        type("UART");
+        QTest::keyClick(window, Qt::Key_Return);
+        type("EN[0] DIV[11:4]");
+        QTest::keyClick(window, Qt::Key_Return);
+        QTest::qWait(20);
+        QCOMPARE(calculator.LayoutName(), QString("UART"));
+        QVERIFY(!fieldList->property("writing").toBool());
+
+        auto *value = FindItem(window->contentItem(), "value DIV");
+        QVERIFY(value);
+        QTRY_VERIFY(value->isVisible());
+        QTest::mouseClick(window, Qt::LeftButton, {},
+                          value->mapToScene(QPointF(value->width() / 2, value->height() / 2)).toPoint());
+        QTest::qWait(20);
+        // The value is selected, so typing replaces it.
+        type("A5");
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(calculator.Input(), QString("A5F"));
+        // Too wide for 8 bits: nothing changes. Setting the field made the rows again.
+        value = FindItem(window->contentItem(), "value DIV");
+        QVERIFY(value);
+        QTest::mouseClick(window, Qt::LeftButton, {},
+                          value->mapToScene(QPointF(value->width() / 2, value->height() / 2)).toPoint());
+        QTest::qWait(20);
+        type("100");
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(calculator.Input(), QString("A5F"));
+        QTest::keyClick(window, Qt::Key_Escape);
+
+        // A flag flips with a click, and again: each click makes the rows anew, the clicked one
+        // too.
+        for (const char *expected : {"A5E", "A5F"})
+        {
+            auto *flag = FindItem(window->contentItem(), "flag EN");
+            QVERIFY(flag);
+            QTest::mouseClick(window, Qt::LeftButton, {},
+                              flag->mapToScene(QPointF(flag->width() / 2, flag->height() / 2)).toPoint());
+            QTest::qWait(20);
+            QCOMPARE(calculator.Input(), QString(expected));
+        }
+    }
+
+    void LayoutsShowTheirFields()
+    {
+        Calculator calculator;
+        QSignalSpy layoutsChanged(&calculator, &Calculator::LayoutsChanged);
+        QVERIFY(calculator.FieldList().isEmpty());
+        QCOMPARE(calculator.BitFields().size(), 32);
+        QVERIFY(calculator.LayoutList().size() >= 6);
+
+        calculator.SetRadix(16);
+        calculator.SetInput("0x3246");
+        calculator.SetLayoutName("x86 EFLAGS");
+        QCOMPARE(calculator.LayoutName(), QString("x86 EFLAGS"));
+        QCOMPARE(layoutsChanged.count(), 1);
+        const QVariantList fields = calculator.FieldList();
+        // Highest first: ID[21] down to CF[0].
+        QCOMPARE(fields.first().toMap().value("name").toString(), QString("ID"));
+        QCOMPARE(fields.last().toMap().value("name").toString(), QString("CF"));
+        const auto field = [&](const QString &name) {
+            for (const QVariant &each : calculator.FieldList())
+            {
+                if (each.toMap().value("name") == name)
+                {
+                    return each.toMap();
+                }
+            }
+            return QVariantMap{};
+        };
+        QCOMPARE(field("IOPL").value("value").toString(), QString("0x3"));
+        QCOMPARE(field("IOPL").value("dec").toString(), QString("3"));
+        QCOMPARE(field("IOPL").value("width").toInt(), 2);
+        QCOMPARE(field("ZF").value("dec").toString(), QString("1"));
+        QCOMPARE(field("CF").value("dec").toString(), QString("0"));
+        // Neighbours take turns with the colors.
+        QVERIFY(fields.at(0).toMap().value("color") != fields.at(1).toMap().value("color"));
+        // Bit 12 is in IOPL; bit 1 is in no field.
+        const QVariantList owners = calculator.BitFields();
+        QCOMPARE(fields.at(owners.at(12).toInt()).toMap().value("name").toString(), QString("IOPL"));
+        QCOMPARE(owners.at(1).toInt(), -1);
+
+        // A field above the word is left out; one across its top is cut to it.
+        calculator.SetBits(16);
+        QVERIFY(field("ID").isEmpty());
+        calculator.SetLayoutName("IEEE float");
+        QCOMPARE(field("MANT").value("high").toInt(), 15);
+        QVERIFY(field("MANT").value("clipped").toBool());
+        QVERIFY(field("SIGN").isEmpty());
+
+        // An unknown name picks none.
+        calculator.SetLayoutName("no such layout");
+        QCOMPARE(calculator.LayoutName(), QString());
+    }
+
+    void FieldsTakeTypedValues()
+    {
+        Calculator calculator;
+        calculator.SetRadix(16);
+        calculator.SetInput("0x3246");
+        QCOMPARE(calculator.SetField(13, 12, "1"), QString());
+        QCOMPARE(calculator.Input(), QString("1246"));
+        // Typed in the current base, as an expression, with ans and the variables.
+        QCOMPARE(calculator.SetField(7, 0, "A0 | 5"), QString());
+        QCOMPARE(calculator.Input(), QString("12A5"));
+        // A negative value is the run's two's complement.
+        QCOMPARE(calculator.SetField(3, 0, "-1"), QString());
+        QCOMPARE(calculator.Input(), QString("12AF"));
+        QVERIFY(calculator.SetField(3, 0, "-9").contains("doesn't fit in 4 bits: the most is 0xF"));
+        QVERIFY(calculator.SetField(13, 12, "4").contains("doesn't fit in 2 bits"));
+        QVERIFY(!calculator.SetField(13, 12, "1 +").isEmpty());
+        QVERIFY(!calculator.SetField(32, 12, "1").isEmpty());
+        QCOMPARE(calculator.Input(), QString("12AF"));
+
+        // In real mode, the double's own bits: an exponent of 0x400 makes 1.0 into 2.0.
+        calculator.ToggleReal();
+        calculator.SetInput("1.0");
+        QCOMPARE(calculator.SetField(62, 52, "400"), QString());
+        QCOMPARE(calculator.Input(), QString("2.0"));
+    }
+
+    void LayoutsAreWrittenAndKept()
+    {
+        Calculator calculator;
+        QVariantMap check = calculator.CheckLayout("", "EN[0] MODE[3:1]", "");
+        QCOMPARE(check.value("nameError").toString(), QString("Give it a name"));
+        QCOMPARE(check.value("specError").toString(), QString());
+        QCOMPARE(check.value("fields").toList().first().toMap().value("name").toString(), QString("MODE"));
+        check = calculator.CheckLayout("IEEE float", "EN[0", "");
+        QVERIFY(check.value("nameError").toString().contains("built in"));
+        QVERIFY(check.value("specError").toString().startsWith("Can't read 'EN[0'"));
+        QVERIFY(!calculator.SaveLayout("UART", "EN[0] EN[1]", "").isEmpty());
+
+        QCOMPARE(calculator.SaveLayout("  UART ", "EN[0]   MODE[3:1]", ""), QString());
+        QCOMPARE(calculator.LayoutName(), QString("UART"));
+        QCOMPARE(calculator.FieldList().size(), 2);
+        QVERIFY(calculator.CheckLayout("UART", "A[0]", "").value("nameError").toString().contains("already"));
+        // Renaming it keeps one layout.
+        const int count = calculator.LayoutList().size();
+        QCOMPARE(calculator.SaveLayout("UART control", "EN[0] MODE[3:1] DIV[15:8]", "UART"), QString());
+        QCOMPARE(calculator.LayoutList().size(), count);
+        QCOMPARE(calculator.LayoutList().last().toMap().value("spec").toString(), QString("EN[0] MODE[3:1] DIV[15:8]"));
+        QVERIFY(!calculator.LayoutList().last().toMap().value("builtIn").toBool());
+
+        // Kept between runs, with the one shown; a damaged one is left out.
+        QJsonObject state = calculator.SaveState();
+        QJsonArray layouts = state.value("layouts").toArray();
+        layouts.append(QJsonObject{{"name", "Broken"}, {"spec", "A[0"}});
+        layouts.append(QJsonObject{{"name", "RGB565"}, {"spec", "A[0]"}});
+        state.insert("layouts", layouts);
+        Calculator restored;
+        restored.RestoreState(state);
+        QCOMPARE(restored.LayoutName(), QString("UART control"));
+        QCOMPARE(restored.LayoutList().size(), count);
+        QCOMPARE(restored.FieldList().size(), 3);
+
+        // Real mode shows the double, and gives the picked layout back after.
+        restored.ToggleReal();
+        QCOMPARE(restored.LayoutName(), QString("IEEE double"));
+        QCOMPARE(restored.FieldList().size(), 3);
+        QCOMPARE(restored.FieldList().first().toMap().value("name").toString(), QString("SIGN"));
+        QCOMPARE(restored.SaveState().value("layout").toString(), QString("UART control"));
+        restored.ToggleReal();
+        QCOMPARE(restored.LayoutName(), QString("UART control"));
+
+        restored.DeleteLayout("UART control");
+        QCOMPARE(restored.LayoutName(), QString());
+        QCOMPARE(restored.LayoutList().size(), count - 1);
+        // Built-in layouts stay.
+        restored.DeleteLayout("RGB565");
+        QCOMPARE(restored.LayoutList().size(), count - 1);
     }
 
     void FlippingABitRewritesTheEntry()

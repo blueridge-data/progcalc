@@ -1,6 +1,7 @@
 #pragma once
 
 #include "evaluator.h"
+#include "layout.h"
 
 #include <QJsonObject>
 #include <QList>
@@ -43,6 +44,17 @@ class Calculator : public QObject
     Q_PROPERTY(QVariantList history READ HistoryList NOTIFY ListsChanged)
     // ans, then the variables by name, as {name, value, real, ans}, the value in the current base.
     Q_PROPERTY(QVariantList variables READ VariableList NOTIFY ListsChanged)
+    // The layouts to pick from, built-in ones first, as {name, spec, builtIn}.
+    Q_PROPERTY(QVariantList layouts READ LayoutList NOTIFY LayoutsChanged)
+    // The layout whose fields are shown, or empty for none. Real mode always shows IEEE double; the
+    // layout picked in integer mode comes back when it ends.
+    Q_PROPERTY(QString layout READ LayoutName WRITE SetLayoutName NOTIFY LayoutsChanged)
+    // The shown layout's fields in the word, highest first, as {name, high, low, width, clipped,
+    // color, value, dec}: high is cut to the word (clipped says so), color numbers the fields so
+    // neighbours differ, and value is the field read on its own, in the current base.
+    Q_PROPERTY(QVariantList fields READ FieldList NOTIFY DisplayChanged)
+    // For each bit, from bit 0, the index in fields of the field it is in, or -1.
+    Q_PROPERTY(QVariantList bitFields READ BitFields NOTIFY DisplayChanged)
 
   public:
     explicit Calculator(QObject *parent = nullptr);
@@ -75,6 +87,11 @@ class Calculator : public QObject
     QString LastExpression() const;
     QVariantList HistoryList() const;
     QVariantList VariableList() const;
+    QVariantList LayoutList() const;
+    QString LayoutName() const;
+    void SetLayoutName(const QString &name);
+    QVariantList FieldList() const;
+    QVariantList BitFields() const;
 
     // Commits the entry's result as ans (and to its variable, for "name = ...") and clears it.
     Q_INVOKABLE void Commit();
@@ -118,6 +135,18 @@ class Calculator : public QObject
     Q_INVOKABLE void ClearHistory();
     Q_INVOKABLE void ForgetVariable(const QString &name);
 
+    // Checks a layout as it is being written, to save as name in place of original (empty for a
+    // new one): {nameError, specError, fields}, the fields as {name, high, low}, highest first.
+    Q_INVOKABLE QVariantMap CheckLayout(const QString &name, const QString &spec, const QString &original) const;
+    // Saves a layout CheckLayout passes and shows it; returns the first error otherwise.
+    Q_INVOKABLE QString SaveLayout(const QString &name, const QString &spec, const QString &original);
+    // Forgets a layout of the user's; built-in ones stay.
+    Q_INVOKABLE void DeleteLayout(const QString &name);
+    // Sets a run of bits to a value typed in the current base (an expression, as in the entry), and
+    // the entry becomes the result. A negative value is written in the run's two's complement.
+    // Returns why it can't, if it can't: it doesn't read, or doesn't fit.
+    Q_INVOKABLE QString SetField(int high, int low, const QString &text);
+
     // Everything worth keeping between runs: the modes, ans, the variables, the last expression
     // and the history. Restoring ignores anything missing or malformed, field by field.
     QJsonObject SaveState() const;
@@ -127,6 +156,7 @@ class Calculator : public QObject
     // Something SaveState would save has changed.
     void StateChanged();
     void ListsChanged();
+    void LayoutsChanged();
     void InputChanged();
     void ModeChanged();
     void DisplayChanged();
@@ -139,6 +169,11 @@ class Calculator : public QObject
         int radix;
         progcalc::Value value;
     };
+
+    // A layout by name, built-in or the user's, or nullptr.
+    const progcalc::Layout *FindLayout(const QString &name) const;
+    // The shown layout's fields, highest first, or none.
+    std::vector<progcalc::Field> ShownFields() const;
 
     QString ExpressionInCurrentBase(const HistoryEntry &entry) const;
     // A value as the result shows it, and as it would be typed, in the current mode and base.
@@ -177,6 +212,9 @@ class Calculator : public QObject
     QList<HistoryEntry> history_;
     int historyIndex_ = -1;
     QString historyDraft_;
+    // The user's layouts, in the order they were made, and the one picked, if any.
+    std::vector<progcalc::Layout> savedLayouts_;
+    QString layoutName_;
 
     // The entry's value, to commit; and the bits shown, which stay the last valid ones while the
     // entry doesn't parse.
