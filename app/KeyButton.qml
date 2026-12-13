@@ -38,7 +38,7 @@ Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             text: key.label
             font.family: key.kind === "digit" ? "monospace" : ""
-            font.pixelSize: (key.kind === "digit" ? 18 : key.kind === "function" ? 13 : 15) * theme.textScale
+            font.pixelSize: (key.kind === "digit" ? 18 : key.kind === "function" ? 14 : 16) * theme.textScale
             font.bold: key.kind === "equals"
             color: key.kind === "equals" ? theme.accentForeground
                  : key.kind === "operator" ? theme.accent

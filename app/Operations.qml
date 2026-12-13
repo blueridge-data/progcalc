@@ -51,6 +51,13 @@ GridLayout {
         { label: "nan", hint: "", type: "nan", tip: "nan  ·  not a number" }
     ]
 
+    // The least height the keys fit in, at their smallest.
+    readonly property real smallestHeight: {
+        const rows = Math.ceil((calculator.real ? realKeys : integerKeys).length / columns);
+        return rows * smallestKey + (rows - 1) * rowSpacing;
+    }
+    readonly property real smallestKey: 28 * theme.textScale
+
     columns: 2
     rowSpacing: 4 * theme.textScale
     columnSpacing: 4 * theme.textScale
@@ -63,11 +70,11 @@ GridLayout {
 
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.preferredWidth: 64 * theme.textScale
-            Layout.preferredHeight: 34 * theme.textScale
+            Layout.preferredWidth: 84 * theme.textScale
+            Layout.preferredHeight: 46 * theme.textScale
             // They share the column's height with the history's, down to this.
-            Layout.minimumHeight: 24 * theme.textScale
-            Layout.maximumHeight: 40 * theme.textScale
+            Layout.minimumHeight: operations.smallestKey
+            Layout.maximumHeight: 52 * theme.textScale
             label: modelData.label
             hint: modelData.hint ?? ""
             kind: modelData.call !== undefined ? "function" : "operator"

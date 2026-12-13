@@ -57,11 +57,20 @@ ApplicationWindow {
         entry.forceActiveFocus();
     }
 
-    // Wide enough for the history beside the operations.
-    width: 560
-    height: 860
-    minimumWidth: 440
-    minimumHeight: 760
+    // Wide enough for the history beside the operations and the variables.
+    width: 700
+    // Fitted to the content once it is laid out, so that nothing opens stretched.
+    height: 760
+    minimumWidth: 560
+    // As short as the content fits in, with the keys at their smallest. When the content grows
+    // past the window (a bigger word, a selection, more fields) the window grows to fit it.
+    readonly property real neededHeight: Math.ceil(content.implicitHeight - operations.implicitHeight
+                                                   + operations.smallestHeight + 2 * content.anchors.margins)
+    minimumHeight: neededHeight
+    onNeededHeightChanged: {
+        if (height < neededHeight)
+            height = neededHeight;
+    }
     visible: true
     title: "progcalc"
     color: theme.background
@@ -108,7 +117,25 @@ ApplicationWindow {
         onActivated: window.close()
     }
 
+    // Opens as tall as the content wants, the bottom row as tall as the operations, for the word
+    // size it opens with. After that the size is the user's, and the history takes up the slack.
+    Component.onCompleted: Qt.callLater(() => {
+        height = Math.max(minimumHeight, Math.ceil(content.implicitHeight + 2 * content.anchors.margins));
+    })
+
+    // The small heading above a column.
+    component SectionLabel: Text {
+        leftPadding: 2 * window.textScale
+        font.pixelSize: 10 * window.textScale
+        font.bold: true
+        font.capitalization: Font.AllUppercase
+        font.letterSpacing: 0.8 * window.textScale
+        color: theme.faint
+    }
+
     ColumnLayout {
+        id: content
+
         anchors.fill: parent
         anchors.margins: 14 * window.textScale
         spacing: 10 * window.textScale
@@ -288,7 +315,7 @@ ApplicationWindow {
 
                 Text {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 52 * window.textScale
+                    Layout.preferredHeight: 44 * window.textScale
                     horizontalAlignment: Text.AlignRight
                     verticalAlignment: Text.AlignVCenter
                     fontSizeMode: Text.HorizontalFit
@@ -296,7 +323,7 @@ ApplicationWindow {
                     text: calculator.result
                     opacity: calculator.message !== "" ? 0.35 : 1
                     font.family: "monospace"
-                    font.pixelSize: 40 * window.textScale
+                    font.pixelSize: 34 * window.textScale
                     color: theme.foreground
                 }
 
@@ -401,51 +428,79 @@ ApplicationWindow {
             objectName: "bitPad"
             Layout.fillWidth: true
             Layout.fillHeight: false
+            // Over what follows, which a hovered bit's details float over.
+            z: 1
             onDone: entry.forceActiveFocus()
         }
 
-        VariableChips {
-            Layout.fillWidth: true
-            // Its height follows its width; it mustn't feed a width back to the layout.
-            Layout.preferredWidth: 1
-            Layout.topMargin: 2 * window.textScale
-            onInserted: text => {
-                window.insert(text);
-                entry.forceActiveFocus();
-            }
-        }
-
-        // The operations, with the history beside them.
+        // The operations, the variables and the history, side by side under their labels.
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 8 * window.textScale
 
-            Operations {
-                objectName: "operations"
+            ColumnLayout {
                 Layout.fillWidth: false
                 Layout.fillHeight: true
-                Layout.alignment: Qt.AlignTop
-                onTyped: text => {
-                    window.type(text);
-                    entry.forceActiveFocus();
-                }
-                onCalled: (name, arity, wraps) => window.call(name, arity, wraps)
-            }
+                spacing: 4 * window.textScale
 
-            HistoryList {
-                objectName: "history"
+                SectionLabel {
+                    text: "Operations"
+                }
+                Operations {
+                    id: operations
+
+                    objectName: "operations"
+                    Layout.fillHeight: true
+                    Layout.alignment: Qt.AlignTop
+                    onTyped: text => {
+                        window.type(text);
+                        entry.forceActiveFocus();
+                    }
+                    onCalled: (name, arity, wraps) => window.call(name, arity, wraps)
+                }
+            }
+            ColumnLayout {
+                // A set width: one filled by its list would otherwise share the history's room.
+                Layout.fillWidth: false
+                Layout.preferredWidth: 150 * window.textScale
+                Layout.fillHeight: true
+                spacing: 4 * window.textScale
+
+                SectionLabel {
+                    text: "Variables"
+                }
+                VariableList {
+                    objectName: "variables"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    onInserted: text => {
+                        window.insert(text);
+                        entry.forceActiveFocus();
+                    }
+                }
+            }
+            ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.minimumHeight: 60 * window.textScale
-                onRecalled: index => {
-                    calculator.RecallHistory(index);
-                    entry.cursorPosition = entry.text.length;
-                    entry.forceActiveFocus();
+                spacing: 4 * window.textScale
+
+                SectionLabel {
+                    text: "History"
                 }
-                onInserted: text => {
-                    window.insert(text);
-                    entry.forceActiveFocus();
+                HistoryList {
+                    objectName: "history"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    onRecalled: index => {
+                        calculator.RecallHistory(index);
+                        entry.cursorPosition = entry.text.length;
+                        entry.forceActiveFocus();
+                    }
+                    onInserted: text => {
+                        window.insert(text);
+                        entry.forceActiveFocus();
+                    }
                 }
             }
         }

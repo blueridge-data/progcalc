@@ -423,6 +423,44 @@ class AppTests : public QObject
         QCOMPARE(calculator.Input(), QString("bswap(ans)"));
     }
 
+    // The window opens as tall as its content, and grows when the content outgrows it, so the
+    // operations are never cut off.
+    void WindowFitsItsContent()
+    {
+        QTemporaryDir themeDirectory;
+        Theme theme(nullptr, themeDirectory.path(), {}, {}, false);
+        Calculator calculator;
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("calculator", &calculator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.load(QUrl("qrc:/Progcalc/Main.qml"));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QTest::qWait(50);
+        const int opened = window->height();
+        // Shorter than the fixed 860 it once opened at, with nothing stretched to fill it.
+        QVERIFY2(opened < 860, QByteArray::number(opened));
+
+        auto *operations = window->findChild<QQuickItem *>("operations");
+        auto *pad = window->findChild<QQuickItem *>("bitPad");
+        QVERIFY(operations && pad);
+        const auto inside = [&] {
+            return operations->mapToScene(QPointF(0, operations->height())).y() <= window->height();
+        };
+        QVERIFY(inside());
+        // The biggest the content gets: a 64-bit word, a layout with two lines of fields, and a
+        // selection with its buttons.
+        calculator.SetBits(64);
+        calculator.SetLayoutName("x86 EFLAGS");
+        calculator.SetInput("-1");
+        pad->setProperty("selectionHigh", 15);
+        pad->setProperty("selectionLow", 8);
+        QTest::qWait(50);
+        QVERIFY(inside());
+        QVERIFY(window->height() >= opened);
+    }
+
     void LayoutsShowTheirFields()
     {
         Calculator calculator;

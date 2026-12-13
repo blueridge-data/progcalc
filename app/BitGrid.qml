@@ -86,16 +86,6 @@ ColumnLayout {
                                                                      + field.value : "");
     }
 
-    // The field whose details are longest, to keep room for.
-    function longestField() {
-        let longest = null;
-        for (const field of fields) {
-            if (longest === null || fieldText(field).length > fieldText(longest).length)
-                longest = field;
-        }
-        return longest;
-    }
-
     spacing: 8 * theme.textScale
     onWordBitsChanged: clearSelection()
     // A chip hovered as the fields are made anew never says it was left.
@@ -324,22 +314,6 @@ ColumnLayout {
             }
         }
 
-        // Never seen: the details of the word's top bit, which has the longest weight, with the
-        // longest field's, laid out at the details' width, to measure the room any bit's details
-        // need. Rich text's line height depends on the fonts in it, so only the real text
-        // measures it right. It is kept
-        // visible but transparent, outside any layout, since text that isn't shown isn't laid out
-        // the same way, and disabled, so it takes no pointer.
-        Details {
-            id: longestBit
-
-            x: cellArea.width / 2 - width / 2
-            width: pad.width
-            opacity: 0
-            enabled: false
-            text: pad.bitText(pad.wordBits - 1, calculator.BitRange(pad.wordBits - 1, pad.wordBits - 1), pad.longestField())
-        }
-
         // One handler for the whole pad, so a drag can run from one bit across the others.
         MouseArea {
             property int pressedBit: -1
@@ -394,15 +368,13 @@ ColumnLayout {
     }
 
     // The details: the selection read as a number, or the bit under the pointer, centred under
-    // the bits. Room is kept for any bit's details, so hovering never moves what is below; a
-    // selection, made on purpose, takes the room it needs from what is below.
+    // the bits. A bit's details float over the line of hints and what is below it, so hovering
+    // takes no room and moves nothing; a selection, made on purpose, takes the room it needs.
     ColumnLayout {
         id: detailsColumn
 
         Layout.fillWidth: true
         Layout.fillHeight: false
-        // The longest bit's details, and the spacing before the filler at the bottom.
-        Layout.minimumHeight: longestBit.implicitHeight + detailsColumn.spacing
         spacing: 6 * theme.textScale
 
         Details {
@@ -455,23 +427,44 @@ ColumnLayout {
             }
         }
 
-        Details {
-            visible: !pad.hasSelection && pad.hoveredBit >= 0
-            text: pad.hoveredBit < 0 ? "" : pad.bitText(pad.hoveredBit, pad.details)
-        }
-        Text {
+        // The hints, and over them the hovered bit's details.
+        Item {
             Layout.fillWidth: true
             Layout.preferredWidth: 1
-            // In the place the details take, so it costs no room of its own.
-            visible: !pad.hasSelection && pad.hoveredBit < 0
-            horizontalAlignment: Text.AlignHCenter
-            elide: Text.ElideRight
-            text: "hover a bit for details  ·  click to flip  ·  drag to select"
-            font.pixelSize: 11 * theme.textScale
-            color: theme.faint
-        }
-        Item {
-            Layout.fillHeight: true
+            implicitHeight: hints.implicitHeight
+            visible: !pad.hasSelection
+
+            Text {
+                id: hints
+
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                opacity: pad.hoveredBit < 0 ? 1 : 0
+                text: "hover a bit for details  ·  click to flip  ·  drag to select"
+                font.pixelSize: 11 * theme.textScale
+                color: theme.faint
+            }
+            Rectangle {
+                objectName: "hoverDetails"
+                visible: pad.hoveredBit >= 0
+                y: -4 * theme.textScale
+                width: parent.width
+                height: hoverText.implicitHeight + 8 * theme.textScale
+                radius: Math.min(4, theme.radius)
+                color: theme.surface
+                border.color: theme.border
+
+                Details {
+                    id: hoverText
+
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.margins: 6 * theme.textScale
+                    text: pad.hoveredBit < 0 ? "" : pad.bitText(pad.hoveredBit, pad.details)
+                }
+            }
         }
     }
 }

@@ -35,7 +35,7 @@ set(PROGCALC_QML
     app/KeyButton.qml
     app/Operations.qml
     app/HistoryList.qml
-    app/VariableChips.qml
+    app/VariableList.qml
     app/FieldChips.qml
     app/InputBox.qml
     app/LayoutEditor.qml
