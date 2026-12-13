@@ -1,5 +1,6 @@
 #include "error.h"
 #include "evaluator.h"
+#include "format.h"
 #include "word.h"
 
 #include <QtTest>
@@ -53,6 +54,21 @@ class EngineTests : public QObject
         QFETCH(int, bits);
         QFETCH(qint64, expected);
         QCOMPARE(progcalc::AsSigned(value, bits), expected);
+    }
+
+    void PanelsFormatLikeEmacs()
+    {
+        QCOMPARE(HexPanel(0xBE0, 32), std::string("0x0000_0BE0"));
+        QCOMPARE(OctPanel(0xBE0), std::string("0o5_740"));
+        QCOMPARE(BinPanel(0x5), std::string("0101"));
+        QCOMPARE(DecPanel(1234567, 32, false), std::string("1,234,567"));
+        // The most negative value negates without overflow.
+        QCOMPARE(DecPanel(0x8000000000000000, 64, true), std::string("-9,223,372,036,854,775,808"));
+        QCOMPARE(DecUnsignedNote(0xFF, 8, true), std::string("unsigned 255"));
+        QCOMPARE(DecUnsignedNote(0x7F, 8, true), std::string());
+        QCOMPARE(CopyForm(0xFF, 16, 32, false), std::string("0xFF"));
+        QCOMPARE(CopyForm(0xFF, 10, 8, true), std::string("-1"));
+        QCOMPARE(EntryForm(0xFF, 2, 8, false), std::string("11111111"));
     }
 
     void AssignmentNamesTheVariable()

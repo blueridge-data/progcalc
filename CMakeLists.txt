@@ -16,6 +16,7 @@ add_compile_options(-Wall -Wextra -Wpedantic)
 # The calculator engine: plain C++17, no Qt.
 add_library(progcalc_engine STATIC
     engine/evaluator.cpp
+    engine/format.cpp
     engine/ieee754.cpp
     engine/parser.cpp
     engine/tokenizer.cpp
@@ -25,7 +26,7 @@ target_include_directories(progcalc_engine PUBLIC engine)
 
 # The window, as a library so the tests load the same QML the app does.
 # The app and the tests link it together with its plugin, progcalc_uiplugin.
-qt_add_library(progcalc_ui STATIC)
+qt_add_library(progcalc_ui STATIC app/calculator.cpp app/calculator.h)
 # Served from the module root, so the QML lives at qrc:/Progcalc/Main.qml with no extra folder.
 set_source_files_properties(app/Main.qml PROPERTIES QT_RESOURCE_ALIAS Main.qml)
 qt_add_qml_module(progcalc_ui
@@ -35,6 +36,7 @@ qt_add_qml_module(progcalc_ui
     OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/Progcalc
     QML_FILES app/Main.qml
 )
+target_include_directories(progcalc_ui PUBLIC app)
 target_link_libraries(progcalc_ui PUBLIC Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 progcalc_engine)
 
 qt_add_executable(progcalc app/main.cpp)
