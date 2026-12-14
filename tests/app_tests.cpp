@@ -772,6 +772,73 @@ class AppTests : public QObject
         QTRY_VERIFY(editor->property("opened").toBool());
     }
 
+    // The picker opens over the operation keys; picking a layout mustn't press the key below it.
+    void PickingALayoutPressesNothingBelow()
+    {
+        QTemporaryDir themeDirectory;
+        Theme theme(nullptr, themeDirectory.path(), {}, {}, false);
+        Calculator calculator;
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("calculator", &calculator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.load(QUrl("qrc:/Progcalc/Main.qml"));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *picker = window->findChild<QObject *>("layoutMenu");
+        QVERIFY(picker);
+
+        for (const QVariant &layout : calculator.LayoutList())
+        {
+            const QString name = layout.toMap().value("name").toString();
+            QMetaObject::invokeMethod(picker, "open");
+            QTRY_VERIFY(picker->property("opened").toBool());
+            QTest::qWait(50);
+            auto *row = FindItem(window->contentItem(), "layout " + name);
+            QVERIFY2(row, qPrintable(name));
+            const QPoint at = row->mapToScene(QPointF(row->width() / 3, row->height() / 2)).toPoint();
+            QTest::mouseClick(window, Qt::LeftButton, {}, at);
+            QTRY_VERIFY(!picker->property("opened").toBool());
+            QCOMPARE(calculator.LayoutName(), name);
+            QVERIFY2(calculator.Input().isEmpty(), qPrintable(name + ": " + calculator.Input()));
+        }
+
+        // A row's own action still takes its click: copy on a built-in layout starts writing one.
+        const QString builtIn = calculator.LayoutList().first().toMap().value("name").toString();
+        QMetaObject::invokeMethod(picker, "open");
+        QTRY_VERIFY(picker->property("opened").toBool());
+        QTest::qWait(50);
+        auto *row = FindItem(window->contentItem(), "layout " + builtIn);
+        QVERIFY(row);
+        const QPoint rowMiddle = row->mapToScene(QPointF(row->width() / 3, row->height() / 2)).toPoint();
+        QTest::mouseMove(window, rowMiddle);
+        QTest::qWait(50);
+        const QPoint copy = row->mapToScene(QPointF(row->width() - 14, row->height() / 2)).toPoint();
+        QTest::mouseMove(window, copy);
+        QTest::qWait(20);
+        QTest::mouseClick(window, Qt::LeftButton, {}, copy);
+        auto *editor = window->findChild<QObject *>("layoutEditor");
+        QVERIFY(editor);
+        QTRY_VERIFY(editor->property("opened").toBool());
+        // Copying picks nothing, and presses nothing below.
+        QCOMPARE(calculator.LayoutName(), calculator.LayoutList().last().toMap().value("name").toString());
+        QVERIFY2(calculator.Input().isEmpty(), qPrintable(calculator.Input()));
+        QMetaObject::invokeMethod(editor, "close");
+        QTRY_VERIFY(!editor->property("opened").toBool());
+
+        // A click outside closes the menu, and presses nothing there.
+        QMetaObject::invokeMethod(picker, "open");
+        QTRY_VERIFY(picker->property("opened").toBool());
+        QTest::qWait(50);
+        auto *menu = qvariant_cast<QQuickItem *>(picker->property("contentItem"));
+        QVERIFY(menu);
+        const QRectF shown = menu->mapRectToScene(QRectF(0, 0, menu->width(), menu->height()));
+        const QPoint outside(int(shown.right()) + 40, int(shown.bottom()) - 10);
+        QTest::mouseClick(window, Qt::LeftButton, {}, outside);
+        QTRY_VERIFY(!picker->property("opened").toBool());
+        QVERIFY2(calculator.Input().isEmpty(), qPrintable(calculator.Input()));
+    }
+
     void LayoutsShowTheirFields()
     {
         Calculator calculator;

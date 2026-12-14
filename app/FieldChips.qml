@@ -66,6 +66,10 @@ Item {
             cursorShape: Qt.PointingHandCursor
         }
         TapHandler {
+            // Takes the press for itself, so the tap that closes the menu isn't also a tap on
+            // whatever the menu covered; and leaves a press on the row's action to the action.
+            enabled: !actionHover.hovered
+            gesturePolicy: TapHandler.ReleaseWithinBounds
             onTapped: {
                 picker.close();
                 pickerRow.picked();
@@ -157,6 +161,9 @@ Item {
                 id: picker
 
                 objectName: "layoutMenu"
+                // Modal, so a click on it, or the one outside that closes it, doesn't reach what's below.
+                modal: true
+                dim: false
                 y: pickerButton.height + 4 * theme.textScale
                 width: 240 * theme.textScale
                 padding: 4 * theme.textScale
@@ -221,6 +228,7 @@ Item {
                                 delegate: PickerRow {
                                     required property var modelData
 
+                                    objectName: "layout " + modelData.name
                                     label: modelData.name
                                     current: calculator.layout === modelData.name
                                     // A built-in layout is a start for one's own; one's own can change.
@@ -349,6 +357,9 @@ Item {
         id: valueEditor
 
         objectName: "fieldEditor"
+        // Modal, so a click on it, or the one outside that closes it, doesn't reach what's below.
+        modal: true
+        dim: false
         property int high: 0
         property int low: 0
         property string name
