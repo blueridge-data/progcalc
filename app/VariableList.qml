@@ -27,7 +27,11 @@ Rectangle {
             clip: true
             model: calculator.variables
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar {}
+            // Only when the list scrolls: even hidden, a scroll bar takes the presses along the right
+            // edge, where each row's × is. The rows stay clear of it when it's there.
+            ScrollBar.vertical: ScrollBar {
+                policy: list.contentHeight > list.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+            }
 
             delegate: Rectangle {
                 id: row
@@ -35,7 +39,7 @@ Rectangle {
                 required property var modelData
 
                 objectName: "variable " + modelData.name
-                width: ListView.view.width
+                width: ListView.view.width - (list.ScrollBar.vertical.visible ? list.ScrollBar.vertical.width : 0)
                 height: 30 * theme.textScale
                 radius: Math.min(4, theme.radius)
                 color: rowHover.hovered ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.05)
@@ -85,6 +89,7 @@ Rectangle {
                     }
                     // ans can't be forgotten; its place keeps the values lined up.
                     Text {
+                        objectName: "forget " + row.modelData.name
                         Layout.preferredWidth: 14 * theme.textScale
                         horizontalAlignment: Text.AlignHCenter
                         text: row.modelData.ans ? "" : "×"

@@ -839,6 +839,56 @@ class AppTests : public QObject
         QVERIFY2(calculator.Input().isEmpty(), qPrintable(calculator.Input()));
     }
 
+    // Hovering a row shows its ×; clicking it removes the row. The lists' scroll bars run down
+    // the right edge, where the × is.
+    void ForgettingFromTheWindow()
+    {
+        for (const int variables : {1, 30})
+        {
+            QTemporaryDir themeDirectory;
+            Theme theme(nullptr, themeDirectory.path(), {}, {}, false);
+            Calculator calculator;
+            for (int i = 0; i < variables; ++i)
+            {
+                calculator.SetInput(QString("v%1 = %1").arg(i, 2, 10, QChar('0')));
+                calculator.Commit();
+            }
+            QQmlApplicationEngine engine;
+            engine.rootContext()->setContextProperty("calculator", &calculator);
+            engine.rootContext()->setContextProperty("theme", &theme);
+            engine.load(QUrl("qrc:/Progcalc/Main.qml"));
+            auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+            QVERIFY(window);
+            QVERIFY(QTest::qWaitForWindowExposed(window));
+            QTest::qWait(50);
+
+            const auto clickForget = [window](const QString &rowName, const QString &forgetName) {
+                auto *row = FindItem(window->contentItem(), rowName);
+                QVERIFY2(row, qPrintable(rowName));
+                QTest::mouseMove(window, row->mapToScene(QPointF(row->width() / 3, row->height() / 2)).toPoint());
+                QTest::qWait(50);
+                auto *forget = FindItem(window->contentItem(), forgetName);
+                QVERIFY2(forget, qPrintable(forgetName));
+                const QPoint at = forget->mapToScene(QPointF(forget->width() / 2, forget->height() / 2)).toPoint();
+                QTest::mouseMove(window, at);
+                QTest::qWait(50);
+                QTest::mouseClick(window, Qt::LeftButton, {}, at);
+            };
+
+            clickForget("variable v00", "forget v00");
+            QTRY_VERIFY(!FindItem(window->contentItem(), "variable v00"));
+            QCOMPARE(calculator.VariableList().size(), variables);
+            QVERIFY2(calculator.Input().isEmpty(), qPrintable(calculator.Input()));
+
+            const int entries = calculator.HistoryList().size();
+            const QString newest = calculator.HistoryList().first().toMap().value("index").toString();
+            clickForget("history " + newest, "forget " + newest);
+            QTRY_COMPARE(calculator.HistoryList().size(), entries - 1);
+            QVERIFY(!FindItem(window->contentItem(), "history " + newest));
+            QVERIFY2(calculator.Input().isEmpty(), qPrintable(calculator.Input()));
+        }
+    }
+
     void LayoutsShowTheirFields()
     {
         Calculator calculator;

@@ -27,7 +27,11 @@ Rectangle {
             clip: true
             model: calculator.history
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar {}
+            // Only when the list scrolls: even hidden, a scroll bar takes the presses along the right
+            // edge, where each row's × is. The rows stay clear of it when it's there.
+            ScrollBar.vertical: ScrollBar {
+                policy: list.contentHeight > list.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+            }
 
             // In the middle of the empty list, on every Qt: in the footer, Qt 6.2 left it at the
             // bottom.
@@ -47,7 +51,8 @@ Rectangle {
 
                 required property var modelData
 
-                width: ListView.view.width
+                objectName: "history " + modelData.index
+                width: ListView.view.width - (list.ScrollBar.vertical.visible ? list.ScrollBar.vertical.width : 0)
                 height: 36 * theme.textScale
                 radius: Math.min(4, theme.radius)
                 color: rowHover.hovered ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.05)
@@ -137,6 +142,7 @@ Rectangle {
                     }
                     // Shown under the pointer, as a variable's is.
                     Text {
+                        objectName: "forget " + row.modelData.index
                         Layout.preferredWidth: 16 * theme.textScale
                         horizontalAlignment: Text.AlignHCenter
                         text: "×"
