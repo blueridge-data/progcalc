@@ -18,6 +18,7 @@ The others are progcalc's own, the same on every desktop:
 |---|---|
 | Nord | as Emacs's nord-theme has it |
 | Nord Light | Nord's light background, its colors darkened to read on it |
+| Modus Operandi, Modus Vivendi | as Emacs's modus-themes have them |
 | Rogue, Rogue Light | the dark and light palettes of the console web app |
 | Tomorrow Night, Day, Eighties, Blue and Bright | as Emacs's `color-theme-sanityinc-tomorrow` has them |
 

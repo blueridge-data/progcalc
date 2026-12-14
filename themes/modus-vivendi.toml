@@ -1,0 +1,51 @@
+# Modus Vivendi, from Emacs's modus-themes (modus-vivendi),
+# for progcalc. Choose it in the window with Alt+T.
+#
+# To make your own, copy this file to ~/.local/share/progcalc/themes/ under a new file name, and
+# change its name and colors: progcalc picks it up as soon as it is saved. A file of the same name
+# as a built-in theme takes its place. Any color left out is mixed from background and foreground,
+# or taken from the palette.
+
+name = "Modus Vivendi"
+mode = "dark"
+
+# Surfaces and text.
+# The equals key, ans, buttons and focus borders (Modus's blue-warmer, its links and strings).
+accent = "#79a8ff"
+background = "#000000"
+# Panels raised from the background (bg-dim). Dark themes only.
+lighter_background = "#1e1e1e"
+foreground = "#ffffff"
+# Secondary text: base labels, bit details (fg-dim, Modus's comments). Faint text is mixed.
+light_foreground = "#989898"
+# Borders (border).
+muted = "#646464"
+# Behind selected text and selected bits (bg-region).
+selection = "#5a5a5a"
+
+# The palette. Red marks errors and bits clear where the pinned value has them set; green, bits
+# set where it has them clear, a match with the pin, and "copied"; yellow, warnings. Blue,
+# yellow, green and magenta tint a layout's fields in turn.
+red = "#ff5f59"
+green = "#44bc44"
+yellow = "#d0bc00"
+blue = "#2fafff"
+magenta = "#feacd0"
+cyan = "#00d3d0"
+# Modus has no orange: its yellow-warmer.
+orange = "#fec43f"
+
+# Roles: what parts of the window are drawn in. One left out takes the palette color in brackets.
+# The chosen word size, signedness and mode in the top bar [orange, else the accent]. Modus's
+# warning color (yellow-warmer).
+top_bar = "#fec43f"
+# Set bits [cyan]. Modus's constants (blue-cooler).
+set_bits = "#00bcff"
+# The operator keys: AND, OR, XOR, NOT and the shifts [magenta]. Modus's keywords (magenta-cooler).
+operators = "#b6a0ff"
+# Variable names, other than ans [yellow]. Modus's variables (cyan).
+variables = "#00d3d0"
+# A negative result: signed with the sign bit set, or a float below zero [red]. Modus's errors.
+negative = "#ff5f59"
+# The marker and label of the base the entry is typed in [green]. Modus's done (green).
+active_base = "#44bc44"

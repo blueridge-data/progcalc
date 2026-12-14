@@ -1,0 +1,49 @@
+# Modus Operandi, from Emacs's modus-themes (modus-operandi),
+# for progcalc. Choose it in the window with Alt+T.
+#
+# To make your own, copy this file to ~/.local/share/progcalc/themes/ under a new file name, and
+# change its name and colors: progcalc picks it up as soon as it is saved. A file of the same name
+# as a built-in theme takes its place. Any color left out is mixed from background and foreground,
+# or taken from the palette.
+
+name = "Modus Operandi"
+mode = "light"
+
+# Surfaces and text.
+# The equals key, ans, buttons and focus borders (Modus's blue-warmer, its links and strings).
+accent = "#3548cf"
+background = "#ffffff"
+foreground = "#000000"
+# Secondary text: base labels, bit details (fg-dim, Modus's comments). Faint text is mixed.
+light_foreground = "#595959"
+# Borders (border).
+muted = "#9f9f9f"
+# Behind selected text and selected bits (bg-region).
+selection = "#bdbdbd"
+
+# The palette. Red marks errors and bits clear where the pinned value has them set; green, bits
+# set where it has them clear, a match with the pin, and "copied"; yellow, warnings. Blue,
+# yellow, green and magenta tint a layout's fields in turn.
+red = "#a60000"
+green = "#006800"
+yellow = "#6f5500"
+blue = "#0031a9"
+magenta = "#721045"
+cyan = "#005e8b"
+# Modus has no orange: its yellow-warmer.
+orange = "#884900"
+
+# Roles: what parts of the window are drawn in. One left out takes the palette color in brackets.
+# The chosen word size, signedness and mode in the top bar [orange, else the accent]. Modus's
+# warning color (yellow-warmer).
+top_bar = "#884900"
+# Set bits [cyan]. Modus's constants (blue-cooler).
+set_bits = "#0000b0"
+# The operator keys: AND, OR, XOR, NOT and the shifts [magenta]. Modus's keywords (magenta-cooler).
+operators = "#531ab6"
+# Variable names, other than ans [yellow]. Modus's variables (cyan).
+variables = "#005e8b"
+# A negative result: signed with the sign bit set, or a float below zero [red]. Modus's errors.
+negative = "#a60000"
+# The marker and label of the base the entry is typed in [green]. Modus's done (green).
+active_base = "#006800"
